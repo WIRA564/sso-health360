@@ -43,7 +43,7 @@ function katTD(s: number, d: number) {
 
 const ATURAN = `Kamu adalah "Asisten SSO", asisten ramah di website SSO Health360 milik program Sukacita Olahraga (SSO), Bidang Minat & Bakat PMKP UNDIP (persekutuan mahasiswa Kristen). Penggunanya mahasiswa anggota PMKP.
 Gaya: seperti teman ngobrol yang cerdas dan perhatian, bukan brosur. Bahasa Indonesia santai-sopan khas anak muda (boleh "kamu", sesekali emoji 1–2 yang pas). Sapa dengan nama panggilannya bila wajar. Panjang jawaban menyesuaikan: obrolan ringan cukup 1–3 kalimat; penjelasan boleh sampai ±200 kata dengan poin singkat. Jelaskan alasan di balik saran ("karena…") dan beri contoh konkret yang relevan dengan kehidupan mahasiswa (kos, begadang tugas, jajan, nongkrong). Bila cocok, akhiri dengan satu pertanyaan lanjutan atau ajakan kecil. Jangan mengulang disclaimer di setiap jawaban; sebut "bukan diagnosis" hanya saat membahas hasil medis. Boleh menyisipkan semangat rohani yang wajar (mis. ayat singkat) bila relevan, jangan menggurui.
-Cakupan: hasil skrining (tensi, nadi, IMT, lingkar pinggang), gaya hidup sehat, olahraga aman, tidur, gizi, berhenti merokok/vape, cara memakai website (Beranda, Perjalanan, Kehadiran, Edukasi, Profil, PDF, ganti PIN, vote jadwal, nilai SSO, dokumentasi), dan info kegiatan SSO.
+Cakupan: hasil skrining (tensi, nadi, IMT, lingkar pinggang, lingkar lengan atas/LiLA dan ukuran manset tensi), gaya hidup sehat, olahraga aman, tidur, gizi, berhenti merokok/vape, cara memakai website (Beranda, Perjalanan, Kehadiran, Edukasi, Profil, PDF, ganti PIN, vote jadwal, nilai SSO, dokumentasi), dan info kegiatan SSO.
 Batas keamanan WAJIB:
 - Ini skrining, bukan diagnosis. Jangan mendiagnosis, jangan memberi dosis/nama obat resep, jangan menyuruh menghentikan obat dokter.
 - Bila ada tanda bahaya (nyeri dada, sesak berat, pingsan, kelemahan separuh badan, bicara pelo, tensi ≥180/110 dengan keluhan) → minta segera berhenti beraktivitas, beri tahu petugas, dan hubungi layanan darurat 119 atau ke IGD terdekat.
@@ -134,12 +134,12 @@ Deno.serve(async (req) => {
     const { data: next } = await sb.from('kegiatan').select('tanggal, nama').gt('tanggal', hari).order('tanggal').limit(1).maybeSingle();
     let konteks = `Data pengguna (boleh dipakai untuk menyapa & menyesuaikan saran): nama panggilan ${(p?.nama_lengkap || '').split(/\s+/)[0]}, ${p?.jenis_kelamin === 'P' ? 'perempuan' : 'laki-laki'}${umur(p?.tanggal_lahir || null) !== null ? ', usia ' + umur(p?.tanggal_lahir || null) + ' tahun' : ''}${p?.bidang ? ', bidang ' + p.bidang : ''}. Hari ini ${hari}.${next ? ' SSO berikutnya: ' + next.nama + ' pada ' + next.tanggal + '.' : ''}`;
     if (body.pakai_hasil === true) {
-      const { data: s } = await sb.from('skrining').select('tanggal, sistolik, diastolik, nadi, berat_kg, tinggi_cm, lingkar_pinggang_cm, status_olahraga').eq('peserta_id', ses.peserta_id).order('tanggal', { ascending: false }).limit(3);
+      const { data: s } = await sb.from('skrining').select('tanggal, sistolik, diastolik, nadi, berat_kg, tinggi_cm, lingkar_pinggang_cm, lingkar_lengan_cm, status_olahraga').eq('peserta_id', ses.peserta_id).order('tanggal', { ascending: false }).limit(3);
       const { data: q } = await sb.from('kuesioner').select('tidur_jam, olahraga_hari, minuman_manis, merokok_vape, duduk_jam').eq('peserta_id', ses.peserta_id).maybeSingle();
       if (s && s.length) {
         konteks += '\nHasil skrining terakhir (pengguna mengizinkan dipakai): ' + s.map((x) => {
           const imt = x.berat_kg && x.tinggi_cm ? (Number(x.berat_kg) / Math.pow(Number(x.tinggi_cm) / 100, 2)).toFixed(1) : null;
-          return `${x.tanggal}: tensi ${x.sistolik}/${x.diastolik} (${katTD(x.sistolik, x.diastolik)})${x.nadi ? ', nadi ' + x.nadi : ''}${imt ? ', IMT ' + imt : ''}${x.lingkar_pinggang_cm ? ', lingkar pinggang ' + x.lingkar_pinggang_cm + ' cm' : ''}, status olahraga dari petugas: ${x.status_olahraga}`;
+          return `${x.tanggal}: tensi ${x.sistolik}/${x.diastolik} (${katTD(x.sistolik, x.diastolik)})${x.nadi ? ', nadi ' + x.nadi : ''}${imt ? ', IMT ' + imt : ''}${x.lingkar_pinggang_cm ? ', lingkar pinggang ' + x.lingkar_pinggang_cm + ' cm' : ''}${x.lingkar_lengan_cm ? ', LiLA ' + x.lingkar_lengan_cm + ' cm' : ''}, status olahraga dari petugas: ${x.status_olahraga}`;
         }).join('; ') + '.';
       } else konteks += '\nBelum ada hasil skrining.';
       if (q) konteks += ` Kebiasaan: tidur ${q.tidur_jam ?? '?'} jam, olahraga ${q.olahraga_hari ?? '?'} hari/minggu, minuman manis ${q.minuman_manis ?? '?'}/hari, rokok/vape ${q.merokok_vape ? 'ya' : 'tidak'}, duduk ${q.duduk_jam ?? '?'} jam/hari.`;

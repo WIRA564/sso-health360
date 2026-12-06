@@ -35,7 +35,7 @@ const json = (req: Request, body: unknown, status = 200) =>
 // Interpretasi (sama dengan di website; skrining, bukan diagnosis)
 // ---------------------------------------------------------------------
 type Kat = [string, string, string, string]; // [tingkat, label, ringkas, penjelasan]
-type Sk = { id: string; tanggal: string; sistolik: number; diastolik: number; nadi: number | null; berat_kg: number | null; tinggi_cm: number | null; lingkar_pinggang_cm: number | null; status_olahraga: string; catatan_untuk_peserta: string | null; dibuat: string };
+type Sk = { id: string; tanggal: string; sistolik: number; diastolik: number; nadi: number | null; berat_kg: number | null; tinggi_cm: number | null; lingkar_pinggang_cm: number | null; lingkar_lengan_cm?: number | null; status_olahraga: string; catatan_untuk_peserta: string | null; dibuat: string };
 type Kues = { tidur_jam: number | null; olahraga_hari: number | null; minuman_manis: number | null; merokok_vape: boolean | null; duduk_jam: number | null } | null;
 
 const KEMENKES = PEDOMAN_IMT === 'kemenkes';
@@ -82,12 +82,24 @@ function katLP(v: number, jk: string, umur: number | null = null): Kat {
   const det = 'Lingkar pinggang menggambarkan lemak perut. Batas sehat orang Asia: pria < 90 cm, wanita < 80 cm.';
   return v >= batas ? ['warn', 'Di atas batas', 'Kurangi gula & tambah gerak.', det] : ['ok', 'Normal', 'Batas sehat ' + (jk === 'P' ? 'wanita' : 'pria') + ' < ' + batas + ' cm.', det];
 }
+function manset(v: number) {
+  if (v < 22) return 'manset anak / dewasa sangat kecil'; if (v < 27) return 'manset dewasa kecil (12x22 cm)';
+  if (v < 35) return 'manset dewasa standar (16x30 cm)'; if (v < 45) return 'manset dewasa besar (16x36 cm)'; return 'manset paha dewasa (16x42 cm)';
+}
+function katLL(v: number, jk: string, umur: number | null = null): Kat {
+  const mt = ' Manset tensi yang pas untukmu: ' + manset(v) + '.';
+  if (umur !== null && umur < 15) return ['info', 'Pakai tabel usia', 'Usia di bawah 15: baca dengan tabel usia.', 'Untuk usia di bawah 15 tahun, LiLA dibandingkan dengan tabel menurut umur.' + mt];
+  const batas = jk === 'P' ? 23.5 : 23;
+  const det = 'LiLA menggambarkan cadangan energi dan otot. ' + (jk === 'P' ? 'Pada perempuan, LiLA di bawah 23,5 cm menandakan risiko Kurang Energi Kronis (KEK).' : 'Pada laki-laki, LiLA di bawah sekitar 23 cm dapat menandakan cadangan energi dan otot yang rendah.') + mt;
+  return v < batas ? ['warn', jk === 'P' ? 'Risiko KEK' : 'Rendah', 'Cukupi energi & protein; pantau berat badan.', det] : ['ok', 'Normal', 'Batas ' + (jk === 'P' ? '23,5' : '23') + ' cm.', det];
+}
 function hasil(s: Sk, jk: string, umur: number | null = null) {
   const out: { label: string; nilai: string; unit: string; k: Kat }[] = [];
   out.push({ label: 'Tekanan darah', nilai: s.sistolik + '/' + s.diastolik, unit: 'mmHg', k: katTD(s.sistolik, s.diastolik) });
   if (s.nadi) out.push({ label: 'Denyut nadi istirahat', nilai: String(s.nadi), unit: 'kali/menit', k: katNadi(s.nadi) });
   const imt = imtDari(s);
   if (imt) out.push({ label: 'Indeks Massa Tubuh', nilai: angka(imt, 1), unit: 'kg/m² (BB ' + angka(s.berat_kg, 1) + ' kg, TB ' + angka(s.tinggi_cm, 0) + ' cm)', k: katIMT(imt, umur) });
+  if (s.lingkar_lengan_cm) out.push({ label: 'Lingkar lengan atas (LiLA)', nilai: angka(s.lingkar_lengan_cm, 1), unit: 'cm', k: katLL(Number(s.lingkar_lengan_cm), jk, umur) });
   if (s.lingkar_pinggang_cm) out.push({ label: 'Lingkar pinggang', nilai: angka(s.lingkar_pinggang_cm, 0), unit: 'cm', k: katLP(Number(s.lingkar_pinggang_cm), jk, umur) });
   return out;
 }
@@ -98,6 +110,7 @@ function saran(s: Sk, jk: string, q: Kues, umur: number | null = null) {
   const imt = imtDari(s);
   if (dewasa && imt && imt >= BATAS_IMT_LEBIH) t.push({ id: 'gizi', judul: 'Isi piringku', isi: 'Separuh piring sayur & buah, seperempat lauk, seperempat nasi. Kurangi gorengan dan minuman manis.' });
   if ((umur === null || umur >= 16) && s.lingkar_pinggang_cm && Number(s.lingkar_pinggang_cm) >= (jk === 'P' ? 80 : 90) && !t.some((x) => x.id === 'gizi')) t.push({ id: 'gizi', judul: 'Kurangi lemak perut', isi: 'Kurangi gula dan gorengan, tambah sayur, dan bergerak rutin minimal 30 menit sehari.' });
+  if ((umur === null || umur >= 15) && s.lingkar_lengan_cm && Number(s.lingkar_lengan_cm) < (jk === 'P' ? 23.5 : 23)) t.push({ id: 'energi', judul: 'Cukupi energi & protein', isi: 'Makan 3 kali sehari plus 1-2 camilan bergizi (telur, tempe, kacang, susu, pisang), jangan lewatkan sarapan, dan tambah latihan kekuatan ringan.' });
   if (q) {
     if (q.tidur_jam !== null && Number(q.tidur_jam) < 7) t.push({ id: 'tidur', judul: 'Tidur 7-9 jam', isi: 'Rata-rata tidurmu ' + angka(q.tidur_jam, 1).replace(',0', '') + ' jam. Coba tidur 30 menit lebih awal dan jauhkan HP sebelum tidur.' });
     if (q.olahraga_hari !== null && Number(q.olahraga_hari) < 3) t.push({ id: 'gerak', judul: 'Bergerak 150 menit per minggu', isi: 'Misalnya jalan cepat 30 menit, 5 hari seminggu. Naik tangga juga dihitung!' });
@@ -105,7 +118,7 @@ function saran(s: Sk, jk: string, q: Kues, umur: number | null = null) {
     if (q.merokok_vape) t.push({ id: 'rokok', judul: 'Berhenti merokok/vape', isi: 'Nikotin menaikkan denyut jantung dan tekanan darah. Minta pendampingan berhenti di klinik kampus atau puskesmas.' });
     if (Number(q.duduk_jam) >= 8) t.push({ id: 'duduk', judul: 'Berdiri tiap 1 jam', isi: 'Kamu duduk ' + q.duduk_jam + ' jam sehari. Berdiri dan regangkan badan 2-3 menit setiap jam.' });
   }
-  const urutan = ['garam', 'rokok', 'tidur', 'gerak', 'gizi', 'manis', 'duduk'];
+  const urutan = ['garam', 'rokok', 'energi', 'tidur', 'gerak', 'gizi', 'manis', 'duduk'];
   t.sort((a, b) => urutan.indexOf(a.id) - urutan.indexOf(b.id));
   if (!t.length) t.push({ id: 'jaga', judul: 'Pertahankan kebiasaan baikmu', isi: 'Hasilmu baik. Tetap bergerak, tidur cukup, dan ajak teman ikut SSO bulan depan.' });
   return t.slice(0, 5);
@@ -338,7 +351,7 @@ if (import.meta.main) Deno.serve(async (req) => {
 
     const { data: p } = await sb.from('peserta').select('id, nama_lengkap, jenis_kelamin, kode, email, email_setuju_at, tanggal_lahir').eq('id', pesertaId).maybeSingle();
     if (!p) return json(req, { status: 'error', pesan: 'Peserta tidak ditemukan.' }, 404);
-    const { data: rw } = await sb.from('skrining').select('id, tanggal, sistolik, diastolik, nadi, berat_kg, tinggi_cm, lingkar_pinggang_cm, status_olahraga, catatan_untuk_peserta, dibuat').eq('peserta_id', pesertaId).order('tanggal', { ascending: false }).order('dibuat', { ascending: false }).limit(12);
+    const { data: rw } = await sb.from('skrining').select('id, tanggal, sistolik, diastolik, nadi, berat_kg, tinggi_cm, lingkar_pinggang_cm, lingkar_lengan_cm, status_olahraga, catatan_untuk_peserta, dibuat').eq('peserta_id', pesertaId).order('tanggal', { ascending: false }).order('dibuat', { ascending: false }).limit(12);
     const riwayat = (rw || []) as Sk[];
     if (!riwayat.length) return json(req, { status: 'belum_ada_hasil', pesan: 'Belum ada hasil skrining.' });
     const s = (typeof body.skrining_id === 'string' && riwayat.find((x) => x.id === body.skrining_id)) || riwayat[0];

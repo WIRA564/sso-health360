@@ -207,7 +207,7 @@ function demoApi() {
   { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + 1); db.polling.push({ id: 900, bulan: isoLokal(d), buka: true }); }
   [['p2', 2, 'Sabtu pagi lebih enak'], ['p3', 3, null], ['p4', 2, 'Setelah UAS ya']].forEach(([pp, m, kom]) => db.suara.push({ pol: 900, p: pp, m, kom, w: new Date().toISOString() }));
   [['p2', 5, 'Seru! Tambah games kelompok', false], ['p4', 4, 'Airnya kurang, mohon disiapkan lebih banyak', true]].forEach(([pp, b, kr, an]) => db.ulasan.push({ k: 100, p: pp, b, kr, an, w: new Date().toISOString() }));
-  db.skrining.push({ id: uid(), peserta_id: 'p2', tanggal: tgl(0), sistolik: 112, diastolik: 72, nadi: 72, berat_kg: 52, tinggi_cm: 158, lingkar_pinggang_cm: 70, parq_ada_ya: false, status_olahraga: 'boleh', catatan_untuk_peserta: null, dibuat: '9' });
+  db.skrining.push({ id: uid(), peserta_id: 'p2', tanggal: tgl(0), sistolik: 112, diastolik: 72, nadi: 72, berat_kg: 52, tinggi_cm: 158, lingkar_pinggang_cm: 70, lingkar_lengan_cm: 24.5, parq_ada_ya: false, status_olahraga: 'boleh', catatan_untuk_peserta: null, dibuat: '9' });
   let admin = null;
   const contohGaleri = () => {
     const warna = [['#0F5C4D', '#F08A4B'], ['#2F5FB3', '#9DD6C3'], ['#C2551B', '#FFD3B0'], ['#1D6B3F', '#F5B300'], ['#5B3FA0', '#F08A4B']];
@@ -399,10 +399,10 @@ function demoApi() {
     async hapusPeserta(id) { wajib('admin'); await wait(300); db.peserta = db.peserta.filter((p) => p.id !== id); db.skrining = db.skrining.filter((s) => s.peserta_id !== id); delete db.kuesioner[id]; },
     async simpanSkrining(id, d) {
       wajib('admin', 'petugas'); await wait(400);
-      const ok = rentang(d.sistolik, 60, 260) && rentang(d.diastolik, 30, 160) && d.sistolik && d.diastolik && rentang(d.nadi, 30, 220) && rentang(d.berat_kg, 20, 300) && rentang(d.tinggi_cm, 100, 230) && rentang(d.lingkar_pinggang_cm, 40, 200) && ['boleh', 'ringan', 'tunda'].includes(d.status_olahraga);
+      const ok = rentang(d.sistolik, 60, 260) && rentang(d.diastolik, 30, 160) && d.sistolik && d.diastolik && rentang(d.nadi, 30, 220) && rentang(d.berat_kg, 20, 300) && rentang(d.tinggi_cm, 100, 230) && rentang(d.lingkar_pinggang_cm, 40, 200) && rentang(d.lingkar_lengan_cm, 10, 70) && ['boleh', 'ringan', 'tunda'].includes(d.status_olahraga);
       if (!ok) throw new Error('Ada isian di luar rentang wajar atau belum lengkap. Periksa kembali.');
       const sid = uid(); const tg = d.tanggal || isoLokal(); db.kegiatan.filter((k) => k.tanggal === tg).forEach((k) => { db.hadir = db.hadir.filter((h) => !(h.k === k.id && h.p === id)); db.hadir.push({ k: k.id, p: id, st: 'H', ket: null, src: 'skrining' }); });
-      db.skrining.push({ id: sid, peserta_id: id, tanggal: d.tanggal || isoLokal(), sistolik: d.sistolik, diastolik: d.diastolik, nadi: d.nadi, berat_kg: d.berat_kg, tinggi_cm: d.tinggi_cm, lingkar_pinggang_cm: d.lingkar_pinggang_cm, parq_ada_ya: !!d.parq_ada_ya, status_olahraga: d.status_olahraga, catatan_untuk_peserta: d.catatan || null, dibuat: String(Date.now()) });
+      db.skrining.push({ id: sid, peserta_id: id, tanggal: d.tanggal || isoLokal(), sistolik: d.sistolik, diastolik: d.diastolik, nadi: d.nadi, berat_kg: d.berat_kg, tinggi_cm: d.tinggi_cm, lingkar_pinggang_cm: d.lingkar_pinggang_cm, lingkar_lengan_cm: d.lingkar_lengan_cm || null, parq_ada_ya: !!d.parq_ada_ya, status_olahraga: d.status_olahraga, catatan_untuk_peserta: d.catatan || null, dibuat: String(Date.now()) });
       return { ok: true, id: sid };
     },
     async riwayat(id) { wajib('admin', 'petugas'); await wait(200); return db.skrining.filter((s) => s.peserta_id === id).sort(urut).reverse().map((s) => Object.assign({}, s)); },
@@ -476,6 +476,23 @@ function katLP(v, jk, umur) {
   const det = 'Lingkar pinggang menggambarkan lemak perut. Batas sehat orang Asia: pria < 90 cm, wanita < 80 cm.';
   return v >= batas ? ['warn', '! Di atas batas', 'Kurangi gula & tambah gerak.', det] : ['ok', '✓ Normal', 'Batas sehat ' + (jk === 'P' ? 'wanita' : 'pria') + ' < ' + batas + ' cm', det];
 }
+// Ukuran manset tensi menurut lingkar lengan atas (AHA 2019). Manset yang terlalu kecil membuat tensi terbaca lebih tinggi dari sebenarnya.
+function manset(ll) {
+  if (!ll) return null; const v = Number(ll);
+  if (v < 22) return { nama: 'manset anak / dewasa sangat kecil', rentang: '< 22 cm' };
+  if (v < 27) return { nama: 'manset dewasa kecil (12×22 cm)', rentang: '22–26 cm' };
+  if (v < 35) return { nama: 'manset dewasa standar (16×30 cm)', rentang: '27–34 cm' };
+  if (v < 45) return { nama: 'manset dewasa besar (16×36 cm)', rentang: '35–44 cm' };
+  return { nama: 'manset paha dewasa (16×42 cm)', rentang: '45–52 cm' };
+}
+// Lingkar lengan atas (LiLA): perempuan < 23,5 cm = risiko KEK (Kemenkes); laki-laki < 23 cm = cadangan energi/otot rendah.
+function katLL(v, jk, umur) {
+  const m = manset(v), mt = m ? ' Manset tensi yang pas untukmu: ' + m.nama + '.' : '';
+  if (umur !== null && umur !== undefined && umur < 15) return ['info', 'i Pakai tabel usia', 'Usia di bawah 15: dibaca menurut tabel usia.', 'Untuk usia di bawah 15 tahun, LiLA dibandingkan dengan tabel menurut umur. Tanyakan pada petugas.' + mt];
+  const batas = jk === 'P' ? 23.5 : 23;
+  const det = 'Lingkar lengan atas (LiLA) menggambarkan cadangan energi dan otot. ' + (jk === 'P' ? 'Pada perempuan, LiLA di bawah 23,5 cm menandakan risiko Kurang Energi Kronis (KEK).' : 'Pada laki-laki, LiLA di bawah ±23 cm dapat menandakan cadangan energi dan otot yang rendah.') + mt;
+  return v < batas ? ['warn', jk === 'P' ? '! Risiko KEK' : '! Rendah', 'Cukupi energi & protein; pantau berat badan.', det] : ['ok', '✓ Normal', 'Batas ' + (jk === 'P' ? '23,5' : '23') + ' cm · ' + (m ? m.nama.replace(/ \(.*\)/, '') : ''), det];
+}
 function hasilKartu(s, jk, umur) {
   const out = [];
   const td = katTD(s.sistolik, s.diastolik);
@@ -483,6 +500,7 @@ function hasilKartu(s, jk, umur) {
   if (s.nadi) out.push({ id: 'nadi', label: 'Denyut nadi istirahat', html: `<span data-to="${s.nadi}">${s.nadi}</span>`, unit: 'kali/menit', k: katNadi(s.nadi) });
   const imt = imtDari(s);
   if (imt) { const k = katIMT(imt, umur); k[2] = k[2] + ' · BB ' + angka(s.berat_kg, 1) + ' kg, TB ' + angka(s.tinggi_cm, 0) + ' cm'; out.push({ id: 'imt', label: 'Indeks Massa Tubuh (IMT)', html: `<span data-to="${imt.toFixed(1)}" data-dec="1">${angka(imt, 1)}</span>`, unit: 'kg/m²', k }); }
+  if (s.lingkar_lengan_cm) out.push({ id: 'll', label: 'Lingkar lengan atas (LiLA)', html: `<span data-to="${Number(s.lingkar_lengan_cm)}" data-dec="1">${angka(s.lingkar_lengan_cm, 1)}</span>`, unit: 'cm', k: katLL(Number(s.lingkar_lengan_cm), jk, umur) });
   if (s.lingkar_pinggang_cm) out.push({ id: 'lp', label: 'Lingkar pinggang', html: `<span data-to="${Number(s.lingkar_pinggang_cm)}">${angka(s.lingkar_pinggang_cm, 0)}</span>`, unit: 'cm', k: katLP(Number(s.lingkar_pinggang_cm), jk, umur) });
   return out;
 }
@@ -495,6 +513,7 @@ function saran(s, jk, q, umur) {
     const imt = imtDari(s);
     if (dewasa && imt && imt >= BATAS_IMT_LEBIH) t.push({ id: 'gizi', judul: 'Isi piringku', isi: 'Separuh piring sayur & buah, seperempat lauk, seperempat nasi. Kurangi gorengan dan minuman manis.' });
     if ((umur === null || umur === undefined || umur >= 16) && s.lingkar_pinggang_cm && Number(s.lingkar_pinggang_cm) >= (jk === 'P' ? 80 : 90) && !t.some((x) => x.id === 'gizi')) t.push({ id: 'gizi', judul: 'Kurangi lemak perut', isi: 'Kurangi gula dan gorengan, tambah sayur, dan bergerak rutin minimal 30 menit sehari.' });
+    if ((umur === null || umur === undefined || umur >= 15) && s.lingkar_lengan_cm && Number(s.lingkar_lengan_cm) < (jk === 'P' ? 23.5 : 23)) t.push({ id: 'energi', judul: 'Cukupi energi & protein', isi: 'Makan 3 kali sehari plus 1–2 camilan bergizi (telur, tempe, kacang, susu, pisang). Jangan lewatkan sarapan, dan tambah latihan kekuatan ringan agar otot terbentuk.' });
   }
   if (q) {
     if (q.tidur_jam !== null && q.tidur_jam !== undefined && Number(q.tidur_jam) < 7) t.push({ id: 'tidur', judul: 'Tidur 7–9 jam', isi: 'Rata-rata tidurmu ' + angka(q.tidur_jam, 1).replace(',0', '') + ' jam. Coba tidur 30 menit lebih awal minggu ini dan jauhkan HP sebelum tidur.' });
@@ -707,7 +726,8 @@ function vPerjalanan() {
     td: { label: 'Tensi', judul: 'Tekanan darah atas (sistolik)', unit: 'mmHg', val: (s) => s.sistolik, ref: 120, refL: 'normal < 120', turunBaik: true, dec: 0 },
     nadi: { label: 'Nadi', judul: 'Denyut nadi istirahat', unit: 'kali/menit', val: (s) => s.nadi, ref: 100, refL: 'batas atas 100', turunBaik: true, dec: 0 },
     imt: { label: 'IMT', judul: 'Indeks Massa Tubuh', unit: 'kg/m²', val: (s) => { const v = imtDari(s); return v ? Math.round(v * 10) / 10 : null; }, ref: KEMENKES ? 25 : 22.9, refL: 'batas atas ' + (KEMENKES ? '25' : '22,9'), turunBaik: null, dec: 1 },
-    lp: { label: 'Pinggang', judul: 'Lingkar pinggang', unit: 'cm', val: (s) => s.lingkar_pinggang_cm ? Number(s.lingkar_pinggang_cm) : null, ref: d.jk === 'P' ? 80 : 90, refL: 'batas ' + (d.jk === 'P' ? 80 : 90), turunBaik: true, dec: 0 }
+    lp: { label: 'Pinggang', judul: 'Lingkar pinggang', unit: 'cm', val: (s) => s.lingkar_pinggang_cm ? Number(s.lingkar_pinggang_cm) : null, ref: d.jk === 'P' ? 80 : 90, refL: 'batas ' + (d.jk === 'P' ? 80 : 90), turunBaik: true, dec: 0 },
+    ll: { label: 'LiLA', judul: 'Lingkar lengan atas', unit: 'cm', val: (s) => s.lingkar_lengan_cm ? Number(s.lingkar_lengan_cm) : null, ref: d.jk === 'P' ? 23.5 : 23, refL: 'batas bawah ' + (d.jk === 'P' ? '23,5' : '23'), turunBaik: null, dec: 1 }
   };
   const m = M[S.metric];
   const pts = sk.map((s) => ({ t: s.tanggal, v: m.val(s) })).filter((p) => p.v !== null && p.v !== undefined);
@@ -1229,6 +1249,7 @@ function tSkrining() {
   <form class="card" data-form="skrining" novalidate>
     <div><label class="lbl" for="ps">Peserta</label><select id="ps" name="peserta" required><option value="">— pilih peserta —</option>${L.map((p) => `<option value="${esc(p.id)}" ${S.pilih === p.id ? 'selected' : ''}>${esc(p.nama_lengkap)} · ${esc(p.kode)}</option>`).join('')}</select></div>
     <div><label class="lbl" for="tg">Tanggal</label><input id="tg" name="tanggal" type="date" value="${isoLokal()}" max="${isoLokal()}"></div>
+    <div class="grid2"><div><label class="lbl" for="ll">Lingkar lengan atas / LiLA (cm)</label><input id="ll" name="ll" type="number" inputmode="decimal" step="0.1" min="10" max="70" placeholder="ukur dulu sebelum tensi"></div><div id="mansetInfo" class="manset small" aria-live="polite">Ukur LiLA di titik tengah lengan atas kiri (antara bahu dan siku) untuk memilih ukuran manset tensi.</div></div>
     <div class="grid2"><div><label class="lbl" for="s1">Tensi 1 · sistolik</label><input id="s1" name="s1" type="number" inputmode="numeric" min="60" max="260" required></div><div><label class="lbl" for="d1">diastolik</label><input id="d1" name="d1" type="number" inputmode="numeric" min="30" max="160" required></div></div>
     <div class="grid2"><div><label class="lbl" for="s2">Tensi 2 · sistolik</label><input id="s2" name="s2" type="number" inputmode="numeric" min="60" max="260"></div><div><label class="lbl" for="d2">diastolik</label><input id="d2" name="d2" type="number" inputmode="numeric" min="30" max="160"></div></div>
     <div class="grid2"><div><label class="lbl" for="nd">Nadi (x/menit)</label><input id="nd" name="nadi" type="number" inputmode="numeric" min="30" max="220"></div><div><label class="lbl" for="lp">Lingkar pinggang (cm)</label><input id="lp" name="lp" type="number" inputmode="decimal" step="0.1" min="40" max="200"></div></div>
@@ -1249,17 +1270,20 @@ function bacaSkrining(f) {
   const n = (k) => { const v = f.elements[k] && f.elements[k].value; return v === '' || v === undefined ? null : Number(v); };
   const s1 = n('s1'), d1 = n('d1'), s2 = n('s2'), d2 = n('d2');
   const sys = s1 && s2 ? Math.round((s1 + s2) / 2) : s1, dia = d1 && d2 ? Math.round((d1 + d2) / 2) : d1;
-  return { sistolik: sys, diastolik: dia, nadi: n('nadi'), berat_kg: n('bb'), tinggi_cm: n('tb'), lingkar_pinggang_cm: n('lp'), parq_ada_ya: f.elements.parq.checked, status_olahraga: (f.querySelector('input[name=status]:checked') || {}).value || '', tanggal: f.elements.tanggal.value, catatan: f.elements.catatan.value.trim() };
+  return { sistolik: sys, diastolik: dia, nadi: n('nadi'), berat_kg: n('bb'), tinggi_cm: n('tb'), lingkar_pinggang_cm: n('lp'), lingkar_lengan_cm: n('ll'), parq_ada_ya: f.elements.parq.checked, status_olahraga: (f.querySelector('input[name=status]:checked') || {}).value || '', tanggal: f.elements.tanggal.value, catatan: f.elements.catatan.value.trim() };
 }
 function pratinjau() {
   const f = $('form[data-form=skrining]'), pv = $('#pv'); if (!f || !pv) return;
   const d = bacaSkrining(f);
   const p = S.list.find((x) => x.id === f.elements.peserta.value);
+  const mi = $('#mansetInfo'), m = manset(d.lingkar_lengan_cm);
+  if (mi) { mi.classList.toggle('on', !!m); mi.innerHTML = m ? `Pakai <b>${esc(m.nama)}</b> (LiLA ${esc(m.rentang)}).${Number(d.lingkar_lengan_cm) >= 35 ? ' Manset standar akan membuat tensi terbaca terlalu tinggi.' : Number(d.lingkar_lengan_cm) < 22 ? ' Manset standar akan membuat tensi terbaca terlalu rendah.' : ''}` : 'Ukur LiLA di titik tengah lengan atas kiri (antara bahu dan siku) untuk memilih ukuran manset tensi.'; }
   if (!d.sistolik || !d.diastolik) { pv.innerHTML = '<p class="small muted">Isi tensi untuk melihat interpretasi.</p>'; return; }
   const umur = p ? umurPada(p.tanggal_lahir, d.tanggal || isoLokal()) : null;
   const k = hasilKartu(d, p ? p.jenis_kelamin : 'L', umur);
   const ss = saranSistem(d.sistolik, d.diastolik, d.nadi || 0, d.parq_ada_ya);
   pv.innerHTML = `<p class="small"><b>Rata-rata tensi: ${esc(d.sistolik)}/${esc(d.diastolik)} mmHg</b>${umur !== null ? ' · usia ' + esc(umur) + ' th' : ' · <span class="muted">tanggal lahir belum diisi peserta</span>'}</p>
+    ${m ? `<p class="small">Manset: <b>${esc(m.nama)}</b></p>` : '<p class="small" style="color:var(--warn)">LiLA belum diisi: pastikan ukuran manset sudah sesuai lengan peserta.</p>'}
     ${k.map((x) => `<div class="row between small"><span>${esc(x.label)}</span><span class="pill t-${x.k[0]}">${esc(x.k[1])}</span></div>`).join('')}
     <div class="small" style="border-radius:10px;padding:10px;background:${ss[0] === 'tunda' ? 'var(--bad-bg)' : ss[0] === 'ringan' ? 'var(--warn-bg)' : 'var(--ok-bg)'}">${esc(ss[1])}</div>`;
 }
@@ -1700,7 +1724,7 @@ const AKSI = {
     try {
       const r = await api.riwayat(p.id);
       modal(`<div class="row between"><div><h2>${esc(p.nama_lengkap)}</h2><p class="small muted"><span class="kode">${esc(p.kode)}</span>${S.pins && S.pins[p.id] ? ' · PIN <span class="kode">' + esc(S.pins[p.id]) + '</span>' : ''} · ${esc(p.bidang || 'Bidang –')} · ${p.jenis_kelamin === 'P' ? 'Perempuan' : 'Laki-laki'}${p.tanggal_lahir ? ' · ' + esc(umurPada(p.tanggal_lahir)) + ' th' : ''}${p.terkunci ? ' · <b style="color:var(--bad)">login terkunci</b>' : ''}</p></div><button class="iconbtn" data-act="tutup" aria-label="Tutup">✕</button></div>
-      ${r.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Tanggal</th><th class="num">Tensi</th><th class="num">Nadi</th><th class="num">IMT</th><th class="num">LP</th><th>Status</th></tr></thead><tbody>${r.map((s) => `<tr><td>${esc(fmtTgl(s.tanggal))}</td><td class="num">${esc(s.sistolik)}/${esc(s.diastolik)}</td><td class="num">${esc(s.nadi ?? '–')}</td><td class="num">${esc(angka(imtDari(s), 1))}</td><td class="num">${esc(angka(s.lingkar_pinggang_cm, 0))}</td><td>${esc(s.status_olahraga)}${s.parq_ada_ya ? ' · PAR-Q+' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Belum ada riwayat skrining.</p>'}
+      ${r.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Tanggal</th><th class="num">Tensi</th><th class="num">Nadi</th><th class="num">IMT</th><th class="num">LP</th><th class="num">LiLA</th><th>Status</th></tr></thead><tbody>${r.map((s) => `<tr><td>${esc(fmtTgl(s.tanggal))}</td><td class="num">${esc(s.sistolik)}/${esc(s.diastolik)}</td><td class="num">${esc(s.nadi ?? '–')}</td><td class="num">${esc(angka(imtDari(s), 1))}</td><td class="num">${esc(angka(s.lingkar_pinggang_cm, 0))}</td><td class="num">${esc(s.lingkar_lengan_cm ? angka(s.lingkar_lengan_cm, 1) : '–')}</td><td>${esc(s.status_olahraga)}${s.parq_ada_ya ? ' · PAR-Q+' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Belum ada riwayat skrining.</p>'}
       <details class="ubah"><summary class="small" style="font-weight:700;cursor:pointer">Ubah nama, bidang, atau jenis kelamin</summary>
         <form data-form="ubah" data-id="${esc(p.id)}" novalidate style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
           <div><label class="lbl" for="un">Nama lengkap</label><input id="un" name="nama" maxlength="100" value="${esc(p.nama_lengkap)}"></div>
@@ -2133,6 +2157,11 @@ function jawabLokal(teks) {
   if (/dokumentasi|galeri|foto sso|video|unduh foto/.test(q)) return R('Semua foto & video SSO ada di **Dokumentasi**. Ketuk untuk melihat besar, lalu unduh file aslinya (tidak pecah) satu per satu atau sekaligus dalam ZIP.', [{ label: 'Lihat dokumentasi', go: 'galeri' }]);
   if (/hadir|absen|kehadiran|alpa|izin/.test(q)) return R('Rekap kehadiranmu (Hadir/Sakit/Izin/Alpa) dari SSO 1 sampai sekarang ada di menu **Kehadiran**. Berhalangan? Sampaikan ke petugas agar dicatat Sakit/Izin, bukan Alpa.', [{ label: 'Buka Kehadiran', go: 'kehadiran' }]);
   if (/ayat|firman|renungan|doa/.test(q)) { const x = ayatKini(); return R(x ? `Ayat hari ini:\n“${x.a.teks}” (${x.a.referensi})\nTubuh kita juga anugerah. Merawatnya adalah bagian dari ucapan syukur 🙏` : 'Ayat harian ada di Beranda. Tubuh kita adalah anugerah; merawatnya adalah bagian dari ucapan syukur 🙏'); }
+  if (/lila|lingkar lengan|manset|lengan atas|\bkek\b|kurang energi/.test(q)) {
+    const ll = last && last.lingkar_lengan_cm ? Number(last.lingkar_lengan_cm) : null;
+    let t = ''; if (ll) { const k = katLL(ll, d.jk, umur); t = `LiLA terakhirmu **${angka(ll, 1)} cm** → ${k[1].replace(/^[✓!✕i]\s*/, '')}. ${k[3]}\n`; }
+    return R(t + 'Kenapa LiLA diukur?\n- **Memilih manset tensi**: manset yang terlalu kecil membuat tensi terbaca lebih tinggi, yang terlalu besar membuatnya lebih rendah.\n- **Status gizi**: LiLA rendah (perempuan < 23,5 cm, laki-laki < ±23 cm) menandakan cadangan energi & otot kurang.\nCara ukur: titik tengah antara bahu dan siku, lengan kiri santai, pita tidak terlalu kencang.');
+  }
   if (/tensi|tekanan darah|darah tinggi|hipertensi|darah rendah|hipotensi|sistolik|diastolik/.test(q)) {
     let t = '';
     if (last) { const k = katTD(last.sistolik, last.diastolik); t = `Tensi terakhirmu **${last.sistolik}/${last.diastolik} mmHg** → ${k[1].replace(/^[✓!✕]\s*/, '')}. ${k[3]}\n`; }
