@@ -46,6 +46,9 @@ const I = {
   trend: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18M6 16l4-5 4 3 5-7"/></svg>',
   book: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5"/></svg>',
   cal: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8.5 15l2.2 2.2L15.5 13"/></svg>',
+  star: (on, sz = 30) => `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.7 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 2.9 1.1-6.3L2.9 9.4l6.3-.9z" fill="${on ? '#F5B300' : 'none'}" stroke="${on ? '#F5B300' : 'currentColor'}" stroke-width="1.6" stroke-linejoin="round"/></svg>`,
+  vote: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M6 20V10l6-6 6 6v10"/><path d="M9.5 13.5l1.8 1.8 3.4-3.6"/></svg>',
+  x: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   user: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
   cam: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>',
   pdf: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M12 11v6M9 14l3 3 3-3"/></svg>',
@@ -117,6 +120,14 @@ function supaApi() {
     pesertaAbsensi: (t) => rpc('peserta_absensi', { p_token: t }),
     pesertaGantiPin: (t, lama, baru) => rpc('peserta_ganti_pin', { p_token: t, p_pin_lama: lama, p_pin_baru: baru }),
     versiPin: () => rpc('admin_versi_pin'),
+    pesertaInteraksi: (t) => rpc('peserta_interaksi', { p_token: t }),
+    pesertaVote: (t, pol, m, kom) => rpc('peserta_vote', { p_token: t, p_polling: pol, p_minggu: m, p_komentar: kom || null }),
+    pesertaUlas: (t, k, b, kr, an) => rpc('peserta_ulas', { p_token: t, p_kegiatan: k, p_bintang: b, p_kritik: kr || null, p_anonim: !!an }),
+    buatPolling: (bulan) => rpc('admin_buat_polling', { p_bulan: bulan }),
+    aturPolling: (id, buka) => rpc('admin_atur_polling', { p_id: id, p_buka: buka }),
+    hapusPolling: (id) => rpc('admin_hapus_polling', { p_id: id }),
+    hasilPolling: () => rpc('admin_hasil_polling'),
+    ulasan: () => rpc('admin_ulasan'),
     resetPin: (id) => rpc('admin_reset_pin', { p_peserta: id }),
     hapusPeserta: (id) => rpc('admin_hapus_peserta', { p_peserta: id }),
     simpanSkrining: (id, d) => rpc('admin_simpan_skrining', { p_peserta: id, p_data: d }),
@@ -141,7 +152,7 @@ function demoApi() {
       { id: 'p3', kode: 'SSO-9HT4W', nama_lengkap: 'Kevin Manurung', jenis_kelamin: 'L', bidang: 'Litbang', pin: '246810', gagal: 0, kunci: 0 },
       { id: 'p4', kode: 'SSO-3RB8N', nama_lengkap: 'Grace Tambunan', jenis_kelamin: 'P', bidang: 'Kerohanian', pin: '135790', gagal: 0, kunci: 0 }
     ],
-    kegiatan: [], hadir: [],
+    kegiatan: [], hadir: [], polling: [], suara: [], ulasan: [],
     skrining: [], kuesioner: { p1: { tidur_jam: 5, olahraga_hari: 1, minuman_manis: 2, merokok_vape: false, duduk_jam: 9 } }, sesi: {},
     ayat: [
       { id: 1, teks: 'Hati yang gembira adalah obat yang manjur, tetapi semangat yang patah mengeringkan tulang.', referensi: 'Amsal 17:22', aktif: true },
@@ -156,8 +167,12 @@ function demoApi() {
   [3, 2, 1, 0].forEach((b) => db.kegiatan.push({ id: 100 + b, tanggal: tgl(b), nama: 'SSO ' + keTanggal(tgl(b)).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }) }));
   [[103, 'p1', 'H'], [102, 'p1', 'H'], [101, 'p1', 'H'], [100, 'p1', 'H'], [103, 'p2', 'H'], [102, 'p2', 'S', 'Demam, sudah izin ke koordinator'], [100, 'p2', 'H'], [103, 'p3', 'I', 'Praktikum blok bentrok'], [100, 'p4', 'H'], [101, 'p4', 'H']]
     .forEach(([k, pp, st, ket]) => db.hadir.push({ k, p: pp, st, ket: ket || null, src: 'petugas' }));
+  { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + 1); db.polling.push({ id: 900, bulan: isoLokal(d), buka: true }); }
+  [['p2', 2, 'Sabtu pagi lebih enak'], ['p3', 3, null], ['p4', 2, 'Setelah UAS ya']].forEach(([pp, m, kom]) => db.suara.push({ pol: 900, p: pp, m, kom, w: new Date().toISOString() }));
+  [['p2', 5, 'Seru! Tambah games kelompok', false], ['p4', 4, 'Airnya kurang, mohon disiapkan lebih banyak', true]].forEach(([pp, b, kr, an]) => db.ulasan.push({ k: 100, p: pp, b, kr, an, w: new Date().toISOString() }));
   db.skrining.push({ id: uid(), peserta_id: 'p2', tanggal: tgl(0), sistolik: 112, diastolik: 72, nadi: 72, berat_kg: 52, tinggi_cm: 158, lingkar_pinggang_cm: 70, parq_ada_ya: false, status_olahraga: 'boleh', catatan_untuk_peserta: null, dibuat: '9' });
   let admin = null;
+  const rekapPol = (P) => { const sv = db.suara.filter((x) => x.pol === P.id); return { id: P.id, bulan: P.bulan, buka: P.buka, total: sv.length, jumlah: [1, 2, 3, 4].map((m) => sv.filter((x) => x.m === m).length) }; };
   const wajib = (...peran) => { if (!admin || !peran.includes(admin.peran)) throw new Error('Akses ditolak untuk akun ini.'); };
   const urut = (a, b) => (a.tanggal + a.dibuat).localeCompare(b.tanggal + b.dibuat);
   const sesiId = (t) => { const s = db.sesi[t]; return s && s.exp > Date.now() ? s.id : null; };
@@ -242,6 +257,49 @@ function demoApi() {
       if (pinLemah(baru)) return { ok: false, pesan: 'PIN terlalu mudah ditebak (angka sama semua atau berurutan). Pilih PIN lain.' };
       p.pin = baru; p.pin_oleh = 'peserta'; p.pin_diubah = new Date().toISOString(); Object.keys(db.sesi).forEach((k) => { if (db.sesi[k].id === id && k !== t) delete db.sesi[k]; });
       return { ok: true };
+    },
+    async pesertaInteraksi(t) {
+      await wait(200); const id = sesiId(t); if (!id) return { ok: false, pesan: 'Sesi berakhir. Silakan masuk lagi.' };
+      const hari = isoLokal(), awalBln = hari.slice(0, 8) + '01';
+      const pol = db.polling.filter((x) => x.buka && x.bulan >= awalBln).sort((a, b) => a.bulan.localeCompare(b.bulan))[0];
+      const lalu = db.kegiatan.filter((k) => k.tanggal <= hari).sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+      const k = lalu.length ? lalu[lalu.length - 1] : null; const u = k && db.ulasan.find((x) => x.k === k.id && x.p === id);
+      const sv = pol && db.suara.find((x) => x.pol === pol.id && x.p === id);
+      return { ok: true, polling: pol ? Object.assign(rekapPol(pol), { pilihan_saya: sv ? sv.m : null, komentar_saya: sv ? sv.kom : null }) : null,
+        kegiatan: k ? { id: k.id, no: lalu.length, tanggal: k.tanggal, nama: k.nama, bintang_saya: u ? u.b : null, kritik_saran_saya: u ? u.kr : null, anonim_saya: u ? u.an : null } : null };
+    },
+    async pesertaVote(t, pol, m, kom) {
+      await wait(250); const id = sesiId(t); if (!id) return { ok: false, pesan: 'Sesi berakhir.' };
+      const P = db.polling.find((x) => x.id === pol && x.buka); if (!P) return { ok: false, pesan: 'Vote ini sudah ditutup.' };
+      if (!(m >= 1 && m <= 4)) return { ok: false, pesan: 'Pilih minggu ke-1 sampai ke-4.' };
+      db.suara = db.suara.filter((x) => !(x.pol === pol && x.p === id)); db.suara.push({ pol, p: id, m, kom: String(kom || '').trim() || null, w: new Date().toISOString() });
+      return { ok: true, polling: rekapPol(P) };
+    },
+    async pesertaUlas(t, k, b, kr, an) {
+      await wait(250); const id = sesiId(t); if (!id) return { ok: false, pesan: 'Sesi berakhir.' };
+      if (!(b >= 1 && b <= 5)) return { ok: false, pesan: 'Pilih 1 sampai 5 bintang.' };
+      db.ulasan = db.ulasan.filter((x) => !(x.k === k && x.p === id)); db.ulasan.push({ k, p: id, b, kr: String(kr || '').trim() || null, an: !!an, w: new Date().toISOString() });
+      return { ok: true };
+    },
+    async buatPolling(bulan) {
+      wajib('admin', 'petugas'); await wait(); const b = String(bulan).slice(0, 8) + '01';
+      if (b < isoLokal().slice(0, 8) + '01') throw new Error('Bulan sudah lewat.'); if (db.polling.some((x) => x.bulan === b)) throw new Error('Vote untuk bulan itu sudah ada.');
+      const P = { id: Date.now(), bulan: b, buka: true }; db.polling.push(P); return { id: P.id };
+    },
+    async aturPolling(id, buka) { wajib('admin', 'petugas'); const P = db.polling.find((x) => x.id === id); if (P) P.buka = !!buka; },
+    async hapusPolling(id) { wajib('admin'); db.polling = db.polling.filter((x) => x.id !== id); db.suara = db.suara.filter((x) => x.pol !== id); },
+    async hasilPolling() {
+      wajib('admin', 'petugas', 'pengurus'); await wait(150);
+      return db.polling.slice().sort((a, b) => b.bulan.localeCompare(a.bulan)).map((P) => Object.assign(rekapPol(P), { peserta_total: db.peserta.length,
+        komentar: db.suara.filter((x) => x.pol === P.id && x.kom).map((x) => { const pp = db.peserta.find((y) => y.id === x.p) || {}; return { nama: pp.nama_lengkap, bidang: pp.bidang, minggu: x.m, komentar: x.kom, waktu: x.w }; }),
+        kegiatan_bulan_ini: (() => { const k = db.kegiatan.filter((x) => x.tanggal.slice(0, 7) === P.bulan.slice(0, 7)).sort((a, b) => a.tanggal.localeCompare(b.tanggal))[0]; return k ? { tanggal: k.tanggal, nama: k.nama } : null; })() }));
+    },
+    async ulasan() {
+      wajib('admin', 'petugas', 'pengurus'); await wait(150); const hari = isoLokal();
+      const lalu = db.kegiatan.filter((k) => k.tanggal <= hari).sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+      return lalu.map((k, i) => { const u = db.ulasan.filter((x) => x.k === k.id); return { id: k.id, no: i + 1, tanggal: k.tanggal, nama: k.nama, jumlah: u.length, rata: u.length ? (u.reduce((a, x) => a + x.b, 0) / u.length).toFixed(2) : null,
+        sebaran: [1, 2, 3, 4, 5].map((b) => u.filter((x) => x.b === b).length), hadir: db.hadir.filter((h) => h.k === k.id && h.st === 'H').length,
+        masukan: u.filter((x) => x.kr).map((x) => { const pp = db.peserta.find((y) => y.id === x.p) || {}; return { nama: x.an ? null : pp.nama_lengkap, bidang: x.an ? null : pp.bidang, bintang: x.b, kritik_saran: x.kr, waktu: x.w }; }) }; }).reverse();
     },
     async versiPin() { wajib('admin', 'petugas'); return db.peserta.map((p) => p.pin_diubah || '').sort().pop() + ':' + db.peserta.length; },
     async pesertaAbsensi(t) {
@@ -405,7 +463,7 @@ function saranSistem(sys, dia, nadi, parq) {
 const S = {
   token: store.get('sso_t'), data: null, ayat: [], off: 0, amin: false, open: null, metric: 'td', tips: {}, showPin: false, eduCat: 'Semua',
   admin: null, tab: 'peserta', list: [], cari: '', pilih: '', stat: null, ayatAdmin: [], formTambah: false, formMassal: false, busy: false,
-  pins: null, keg: [], kegPilih: null, absen: [], rekap: [], absMode: 'kegiatan', absBidang: 'Semua', absCari: '', absenSaya: null, kegLihat: null
+  pins: null, inter: null, fabBuka: false, fabTab: null, fabPilih: null, fabBintang: null, pol: [], ul: [], keg: [], kegPilih: null, absen: [], rekap: [], absMode: 'kegiatan', absBidang: 'Semua', absCari: '', absenSaya: null, kegLihat: null
 };
 let lastAct = Date.now();
 ['click', 'keydown', 'touchstart'].forEach((e) => document.addEventListener(e, () => { lastAct = Date.now(); }, { passive: true }));
@@ -443,6 +501,7 @@ async function render(still) {
     if (PESERTA_VIEWS.includes(r)) {
       if (!S.token) return ke('masuk');
       if (!S.data) { const d = await api.pesertaData(S.token); if (!d || !d.ok) { S.token = null; store.set('sso_t', null); toast((d && d.pesan) || 'Sesi berakhir.'); return ke('masuk'); } S.data = d; }
+      if (r === 'beranda' && (!S.inter || !still)) { try { const it = await api.pesertaInteraksi(S.token); if (it && it.ok) S.inter = it; } catch (e) { /* widget opsional */ } }
       if (r === 'kehadiran' && (!S.absenSaya || !still)) { const a = await api.pesertaAbsensi(S.token); if (!a || !a.ok) { S.token = null; store.set('sso_t', null); toast((a && a.pesan) || 'Sesi berakhir.'); return ke('masuk'); } S.absenSaya = a; }
       app.innerHTML = ({ beranda: vBeranda, perjalanan: vPerjalanan, kehadiran: vKehadiran, edukasi: vEdukasi, kuesioner: vKuesioner, profil: vProfil })[r]();
       if (!still) hitungNaik();
@@ -567,7 +626,7 @@ function vBeranda() {
     <a class="small" href="#edukasi">Baca materi edukasi lengkap →</a></div>
   <div class="alert">${I.warn}<p>Saat olahraga terasa <b>nyeri dada, sesak berat, pusing, atau jantung berdebar tidak wajar</b>? Berhenti dan segera beri tahu petugas.</p></div>
   <p class="tiny muted" style="text-align:center">Hasil ini skrining, bukan diagnosis. Satu kali ukur belum cukup untuk menyimpulkan hipertensi.</p>
-  </div>${navPeserta('beranda')}`;
+  </div>${widgetFab()}${navPeserta('beranda')}`;
 }
 
 function vPerjalanan() {
@@ -775,6 +834,56 @@ function vKehadiran() {
   </div>${navPeserta('kehadiran')}`;
 }
 
+/* ---------- widget melayang: vote jadwal & nilai SSO ---------- */
+const BULAN_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const namaBulan = (b) => { const d = keTanggal(b); return BULAN_ID[d.getMonth()] + ' ' + d.getFullYear(); };
+function rentangMinggu(bulan, m) {
+  const d = keTanggal(bulan), akhir = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  const a = (m - 1) * 7 + 1, b = m === 4 ? akhir : m * 7; const bl = BULAN_ID[d.getMonth()].slice(0, 3);
+  return { a, b, teks: a + '–' + b + ' ' + bl, mulai: isoLokal(new Date(d.getFullYear(), d.getMonth(), a)), selesai: isoLokal(new Date(d.getFullYear(), d.getMonth(), b)) };
+}
+const LABEL_BINTANG = ['', 'Kecewa', 'Kurang', 'Cukup', 'Puas', 'Sangat puas'];
+function widgetFab() {
+  const it = S.inter; if (!it || (!it.polling && !it.kegiatan)) return '';
+  const perluVote = it.polling && !it.polling.pilihan_saya, perluNilai = it.kegiatan && !it.kegiatan.bintang_saya;
+  if (!S.fabTab || (S.fabTab === 'vote' && !it.polling) || (S.fabTab === 'nilai' && !it.kegiatan)) S.fabTab = it.polling ? (perluVote || !perluNilai ? 'vote' : 'nilai') : 'nilai';
+  if (!S.fabBuka) return `<div id="fab" class="fabwrap"><button class="fab ${perluVote || perluNilai ? 'denyut' : ''}" data-act="fab" aria-expanded="false" aria-label="Buka vote jadwal dan penilaian SSO">${I.vote}<span>${perluVote ? 'Vote jadwal' : perluNilai ? 'Nilai SSO' : 'Vote & Nilai'}</span>${perluVote || perluNilai ? '<i class="titik" aria-hidden="true"></i>' : ''}</button></div>`;
+  const tabs = [it.polling ? ['vote', 'Vote jadwal', perluVote] : null, it.kegiatan ? ['nilai', 'Nilai SSO', perluNilai] : null].filter(Boolean);
+  let isi = '';
+  if (S.fabTab === 'vote') {
+    const P = it.polling, pil = S.fabPilih || P.pilihan_saya, tot = P.total || 0, mx = Math.max(...P.jumlah);
+    isi = `<p class="fq">SSO <b>${esc(namaBulan(P.bulan))}</b> enaknya diadakan minggu ke berapa?</p>
+      <div class="opsi" role="radiogroup" aria-label="Pilih minggu">${[1, 2, 3, 4].map((m) => { const r = rentangMinggu(P.bulan, m), n = P.jumlah[m - 1], pc = tot ? Math.round((n / tot) * 100) : 0;
+        return `<button class="op ${pil === m ? 'on' : ''}" role="radio" aria-checked="${pil === m}" data-act="fab-minggu" data-id="${m}"><i style="width:${pc}%"></i><span class="ol"><b>Minggu ke-${m}</b> <small>${esc(r.teks)}</small></span><span class="on2">${P.pilihan_saya ? pc + '%' : ''}${P.pilihan_saya && n === mx && n ? ' ★' : ''}</span></button>`; }).join('')}</div>
+      <p class="tiny muted">${tot} anggota sudah memilih${P.pilihan_saya ? '' : ' · hasil terlihat setelah kamu memilih'}.</p>
+      <label class="lbl" for="fk">Komentar <span class="tiny muted">(opsional · hanya dibaca petugas)</span></label>
+      <textarea id="fk" maxlength="300" rows="2" placeholder="mis. Sabtu pagi lebih enak, setelah UAS…">${esc(P.komentar_saya || '')}</textarea>
+      <button class="btn block" data-act="fab-kirim-vote">${P.pilihan_saya ? 'Perbarui vote' : 'Kirim vote'}</button>`;
+  } else {
+    const K = it.kegiatan, bt = S.fabBintang || K.bintang_saya || 0;
+    isi = `<p class="fq">Seberapa puas kamu dengan <b>SSO ${esc(K.no)} · ${esc(K.nama)}</b>? <span class="tiny muted">${esc(fmtTgl(K.tanggal))}</span></p>
+      <div class="bintang" role="radiogroup" aria-label="Tingkat kepuasan">${[1, 2, 3, 4, 5].map((b) => `<button class="bt ${b <= bt ? 'on' : ''}" role="radio" aria-checked="${b === bt}" aria-label="${b} bintang, ${LABEL_BINTANG[b]}" data-act="fab-bintang" data-id="${b}">${I.star(b <= bt)}</button>`).join('')}</div>
+      <p class="btlabel">${bt ? esc(LABEL_BINTANG[bt]) : 'Ketuk bintang'}</p>
+      <label class="lbl" for="fkr">Kritik &amp; saran</label>
+      <textarea id="fkr" maxlength="500" rows="3" placeholder="Apa yang perlu dipertahankan atau diperbaiki?">${esc(K.kritik_saran_saya || '')}</textarea>
+      <label class="row small" style="cursor:pointer;gap:8px"><input type="checkbox" id="fan" ${K.anonim_saya ? 'checked' : ''}> Kirim tanpa nama</label>
+      <button class="btn block" data-act="fab-kirim-nilai">${K.bintang_saya ? 'Perbarui penilaian' : 'Kirim penilaian'}</button>`;
+  }
+  return `<div id="fab" class="fabwrap buka"><section class="fabpanel" role="dialog" aria-label="Vote dan penilaian SSO">
+    <div class="row between"><div class="tabs">${tabs.map(([k, t, perlu]) => `<button class="chip sm" data-act="fab-tab" data-id="${k}" aria-pressed="${S.fabTab === k}">${t}${perlu ? ' •' : ''}</button>`).join('')}</div>
+      <button class="iconbtn" data-act="fab" aria-label="Tutup">${I.x}</button></div>
+    ${isi}</section></div>`;
+}
+function gambarFab() {
+  const f = $('#fab', app); if (!f) return;
+  const k = $('#fk', app), kr = $('#fkr', app), an = $('#fan', app);
+  const simpan = { fk: k && k.value, fkr: kr && kr.value, fan: an && an.checked };
+  f.outerHTML = widgetFab();
+  if (simpan.fk !== undefined && simpan.fk !== null && $('#fk', app)) $('#fk', app).value = simpan.fk;
+  if (simpan.fkr !== undefined && simpan.fkr !== null && $('#fkr', app)) $('#fkr', app).value = simpan.fkr;
+  if (simpan.fan !== undefined && simpan.fan !== null && $('#fan', app)) $('#fan', app).checked = simpan.fan;
+}
+
 /* ---------- olah foto di HP: potong persegi, kecilkan, JPEG ---------- */
 async function olahFoto(file) {
   if (!file || !/^image\//.test(file.type || 'image/')) throw new Error('Pilih file gambar (JPG atau PNG).');
@@ -852,7 +961,7 @@ function vPetugasMasuk() {
 
 function vPetugas() {
   const a = S.admin;
-  const tabs = a.peran === 'pengurus' ? [['absensi', 'Absensi'], ['statistik', 'Statistik']] : [['peserta', 'Peserta'], ['absensi', 'Absensi'], ['skrining', 'Input skrining'], ['statistik', 'Statistik'], ['ayat', 'Ayat harian']];
+  const tabs = a.peran === 'pengurus' ? [['absensi', 'Absensi'], ['vote', 'Vote & Ulasan'], ['statistik', 'Statistik']] : [['peserta', 'Peserta'], ['absensi', 'Absensi'], ['skrining', 'Input skrining'], ['vote', 'Vote & Ulasan'], ['statistik', 'Statistik'], ['ayat', 'Ayat harian']];
   if (!tabs.some((t) => t[0] === S.tab)) S.tab = tabs[0][0];
   return `<header class="topbar"><div><div class="row">${LOGO(38, false)}<div><div style="font-weight:800">Petugas SSO Health360</div><div class="tiny muted">${esc(a.nama)} · ${esc(a.peran)}</div></div></div>
     <div class="row wrapx" style="gap:8px"><div class="tabs" role="tablist">${tabs.map(([k, t]) => `<button class="chip" role="tab" data-act="tab" data-id="${k}" aria-selected="${S.tab === k}">${t}</button>`).join('')}</div>
@@ -868,6 +977,7 @@ async function muatTab() {
     else if (S.tab === 'statistik') { S.stat = await api.statistik(BATAS_IMT_LEBIH); box.innerHTML = tStatistik(); }
     else if (S.tab === 'ayat') { S.ayatAdmin = await api.daftarAyat(); box.innerHTML = tAyat(); }
     else if (S.tab === 'absensi') { await muatAbsensi(); box.innerHTML = tAbsensi(); }
+    else if (S.tab === 'vote') { const [pl, ul] = await Promise.all([api.hasilPolling(), api.ulasan()]); S.pol = pl; S.ul = ul; box.innerHTML = tVote(); }
   } catch (e) { box.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 
@@ -1041,6 +1151,50 @@ async function gantiStatus(pid, st, ketBaru) {
   const kb = $(`.kegb[data-id="${S.kegPilih}"] .tiny`, app); if (kb && k) kb.textContent = fmtTgl(k.tanggal, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + (k.akan_datang ? ' · akan datang' : ' · ' + k.hadir + '/' + k.total + ' hadir');
 }
 
+function bintangBaca(v, sz = 18) { const n = Math.round(Number(v) || 0); return `<span class="bbaca" aria-label="${esc(angka(v, 1))} dari 5 bintang">${[1, 2, 3, 4, 5].map((b) => I.star(b <= n, sz)).join('')}</span>`; }
+function tVote() {
+  const ro = S.admin.peran === 'pengurus';
+  const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + 1); const bulanDepan = isoLokal(d).slice(0, 7);
+  const kartuPol = (P) => {
+    const mx = Math.max(...P.jumlah), menang = mx ? P.jumlah.indexOf(mx) + 1 : null, seri = mx && P.jumlah.filter((x) => x === mx).length > 1;
+    const r = menang ? rentangMinggu(P.bulan, menang) : null;
+    let saran = r ? r.mulai : ''; if (r) { for (let x = keTanggal(r.mulai); isoLokal(x) <= r.selesai; x.setDate(x.getDate() + 1)) { if (x.getDay() === 6) { saran = isoLokal(x); break; } } }
+    return `<div class="card">
+      <div class="row between wrapx"><div><h2>Vote SSO ${esc(namaBulan(P.bulan))}</h2><p class="small muted">${esc(P.total)} dari ${esc(P.peserta_total)} anggota sudah memilih (${P.peserta_total ? Math.round((P.total / P.peserta_total) * 100) : 0}%)</p></div>
+        <div class="row wrapx" style="gap:6px"><span class="pill ${P.buka ? 't-ok' : 't-bad'}">${P.buka ? 'Dibuka' : 'Ditutup'}</span>${ro ? '' : `<button class="btn sm ghost" data-act="pol-atur" data-id="${esc(P.id)}" data-buka="${P.buka ? '0' : '1'}">${P.buka ? 'Tutup vote' : 'Buka lagi'}</button>`}${S.admin.peran === 'admin' ? `<button class="btn sm danger" data-act="pol-hapus" data-id="${esc(P.id)}">Hapus</button>` : ''}</div></div>
+      ${[1, 2, 3, 4].map((m) => { const n = P.jumlah[m - 1], pc = P.total ? Math.round((n / P.total) * 100) : 0; return `<div class="hbar lebar"><span>${m === menang ? '<b>★ ' : ''}Minggu ${m}${m === menang ? '</b>' : ''} <span class="tiny muted">${esc(rentangMinggu(P.bulan, m).teks)}</span></span><div class="prog"><i style="width:${pc}%;background:${m === menang ? 'var(--ok)' : 'var(--teal)'}"></i></div><span class="num" style="text-align:right">${n} · ${pc}%</span></div>`; }).join('')}
+      ${seri ? '<p class="small" style="color:var(--warn);font-weight:700">Ada hasil seri. Diskusikan dengan BPH atau buka vote lebih lama.</p>' : ''}
+      ${P.kegiatan_bulan_ini ? `<p class="small" style="background:var(--ok-bg);color:var(--ok);border-radius:10px;padding:10px 12px;font-weight:700">✓ Sudah dijadwalkan: ${esc(P.kegiatan_bulan_ini.nama)} · ${esc(fmtTgl(P.kegiatan_bulan_ini.tanggal, { weekday: 'long', day: 'numeric', month: 'long' }))}</p>`
+        : (!ro && menang ? `<form data-form="jadwal" class="jadwal" novalidate><div class="small" style="font-weight:700">Jadwalkan dari hasil vote (minggu ke-${menang})</div>
+          <div class="grid2"><div><label class="lbl" for="jt${P.id}">Tanggal</label><input id="jt${P.id}" name="tanggal" type="date" value="${saran}" min="${P.bulan}"></div><div><label class="lbl" for="jn${P.id}">Nama</label><input id="jn${P.id}" name="nama" maxlength="80" value="${esc('SSO ' + namaBulan(P.bulan))}"></div></div>
+          <div id="err" class="err" role="alert" hidden></div><button class="btn sm" type="submit">Buat kegiatan</button><p class="tiny muted">Kegiatan langsung muncul di tab Absensi dan di menu Kehadiran peserta.</p></form>` : '')}
+      <details${P.komentar.length ? ' open' : ''}><summary class="small" style="font-weight:700;cursor:pointer">Komentar (${P.komentar.length})</summary>
+        ${P.komentar.length ? `<ul class="daftar" style="margin-top:8px">${P.komentar.map((c) => `<li class="orang"><div style="flex:1"><b>${esc(c.nama)}</b> <span class="tiny muted">${esc(c.bidang || '')} · pilih minggu ${esc(c.minggu)} · ${esc(fmtWaktu(c.waktu))}</span><div class="small">${esc(c.komentar)}</div></div></li>`).join('')}</ul>` : '<p class="small muted">Belum ada komentar.</p>'}</details>
+    </div>`;
+  };
+  const kartuUl = (U) => `<div class="card">
+    <div class="row between wrapx"><div><h2>SSO ${esc(U.no)} · ${esc(U.nama)}</h2><p class="small muted">${esc(fmtTgl(U.tanggal, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</p></div>
+      <div style="text-align:right">${U.rata ? `<div style="font-size:26px;font-weight:800">${esc(angka(U.rata, 1))}<span class="small muted">/5</span></div>${bintangBaca(U.rata)}` : '<span class="small muted">Belum ada penilaian</span>'}</div></div>
+    <p class="small muted">${esc(U.jumlah)} penilai dari ${esc(U.hadir)} yang hadir</p>
+    ${U.jumlah ? [5, 4, 3, 2, 1].map((b) => { const n = U.sebaran[b - 1], pc = Math.round((n / U.jumlah) * 100); return `<div class="hbar mini2"><span>${b} ★</span><div class="prog"><i style="width:${pc}%;background:#F5B300"></i></div><span class="num" style="text-align:right">${n}</span></div>`; }).join('') : ''}
+    <details${U.masukan.length ? ' open' : ''}><summary class="small" style="font-weight:700;cursor:pointer">Kritik &amp; saran (${U.masukan.length})</summary>
+      ${U.masukan.length ? `<ul class="daftar" style="margin-top:8px">${U.masukan.map((c) => `<li class="orang"><div style="flex:1"><b>${c.nama ? esc(c.nama) : 'Anonim'}</b> <span class="tiny muted">${c.bidang ? esc(c.bidang) + ' · ' : ''}${esc(c.bintang)} ★ · ${esc(fmtWaktu(c.waktu))}</span><div class="small">${esc(c.kritik_saran)}</div></div></li>`).join('')}</ul>` : '<p class="small muted">Belum ada kritik &amp; saran.</p>'}</details>
+  </div>`;
+  return `<div><h1>Vote &amp; Ulasan</h1><p class="small muted">Vote jadwal membantu memastikan minimal 1 SSO setiap bulan. Ulasan bintang &amp; kritik saran muncul di tombol melayang Beranda peserta selama 60 hari setelah kegiatan.</p></div>
+  <div class="panel">
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <h2 style="margin-top:4px">Vote jadwal</h2>
+      ${ro ? '' : `<form class="card" data-form="polling" novalidate><div class="row wrapx" style="gap:8px;align-items:flex-end"><div style="flex:1;min-width:160px"><label class="lbl" for="pbln">Buka vote untuk bulan</label><input id="pbln" name="bulan" type="month" value="${bulanDepan}" min="${isoLokal().slice(0, 7)}"></div><button class="btn" type="submit">Buka vote</button></div>
+        <p class="tiny muted">Peserta memilih minggu ke-1 sampai ke-4 lewat tombol melayang di Beranda. Jumlah suara terlihat peserta; komentar hanya terlihat petugas.</p><div id="err" class="err" role="alert" hidden></div></form>`}
+      ${S.pol.length ? S.pol.map(kartuPol).join('') : '<div class="card"><p class="muted small">Belum ada vote.</p></div>'}
+    </div>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <h2 style="margin-top:4px">Ulasan kegiatan</h2>
+      ${S.ul.length ? S.ul.map(kartuUl).join('') : '<div class="card"><p class="muted small">Belum ada kegiatan yang selesai.</p></div>'}
+    </div>
+  </div>`;
+}
+
 function tStatistik() {
   const s = S.stat || {}; const n = s.diskrining_bulan_ini || 0;
   const pct = (v) => n ? Math.round((v / n) * 100) : 0;
@@ -1070,7 +1224,7 @@ function tAyat() {
 function modal(html) { const m = $('#modal'); m.className = 'modal'; m.innerHTML = `<div role="dialog" aria-modal="true">${html}</div>`; m.hidden = false; const f = m.querySelector('button, input'); if (f) f.focus(); }
 function tutupModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') tutupModal(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden) tutupModal(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden) tutupModal(); else if (e.key === 'Escape' && S.fabBuka) { S.fabBuka = false; gambarFab(); } });
 function kartuKode(nama, kode, pin, judul) {
   modal(`<h2>${esc(judul)}</h2><p class="small muted">Tulis di kartu peserta atau tunjukkan langsung. <b>PIN hanya ditampilkan sekali ini.</b></p>
   <div class="card" style="background:var(--soft);box-shadow:none"><div class="row">${LOGO(36, false)}<b>${esc(nama)}</b></div>
@@ -1086,7 +1240,7 @@ function salah(form, msg) { const e = form.querySelector('#err'); if (e) { e.tex
 async function salin(teks, pesan) { try { await navigator.clipboard.writeText(teks); toast(pesan); } catch (e) { toast('Tidak bisa menyalin otomatis. Salin manual, ya.'); } }
 
 function gantiAyat() { const v = $('.verse', app); if (v) v.outerHTML = kartuAyat(true); }
-async function keluarPeserta(msg) { const t = S.token; S.token = null; S.data = null; S.absenSaya = null; S.fixThumb = false; S.hadirMode = 'sso'; S.tips = {}; S.open = null; store.set('sso_t', null); if (t) api.pesertaLogout(t); toast(msg || 'Kamu sudah keluar. Sampai jumpa di SSO berikutnya!'); ke('masuk'); }
+async function keluarPeserta(msg) { const t = S.token; S.token = null; S.data = null; S.absenSaya = null; S.inter = null; S.fabBuka = false; S.fabTab = null; S.fixThumb = false; S.hadirMode = 'sso'; S.tips = {}; S.open = null; store.set('sso_t', null); if (t) api.pesertaLogout(t); toast(msg || 'Kamu sudah keluar. Sampai jumpa di SSO berikutnya!'); ke('masuk'); }
 async function keluarPetugas(msg) { await api.adminLogout(); S.admin = null; S.list = []; S.pins = null; S.pinBaru = null; S.versiPin = null; S.absen = []; S.rekap = []; toast(msg || 'Petugas sudah keluar.'); ke('petugas'); }
 
 const AKSI = {
@@ -1107,6 +1261,26 @@ const AKSI = {
   'edu': (el) => { S.eduCat = el.dataset.id; render(true); },
   'keluar': () => keluarPeserta(),
   'keg-lihat': (el) => { S.kegLihat = Number(el.dataset.id); render(true); },
+  'fab': () => { S.fabBuka = !S.fabBuka; S.fabPilih = null; S.fabBintang = null; gambarFab(); if (S.fabBuka) { const b = $('.fabpanel button', app); if (b) b.focus(); } else { const b = $('.fab', app); if (b) b.focus(); } },
+  'fab-tab': (el) => { S.fabTab = el.dataset.id; gambarFab(); },
+  'fab-minggu': (el) => { S.fabPilih = Number(el.dataset.id); gambarFab(); const b = $(`.op[data-id="${el.dataset.id}"]`, app); if (b) b.focus(); },
+  'fab-bintang': (el) => { S.fabBintang = Number(el.dataset.id); gambarFab(); const b = $(`.bt[data-id="${el.dataset.id}"]`, app); if (b) { b.focus(); b.classList.add('pop'); } },
+  'fab-kirim-vote': async (el) => {
+    const P = S.inter.polling, m = S.fabPilih || P.pilihan_saya; if (!m) return toast('Pilih minggunya dulu, ya.');
+    sibuk(el, true, 'Mengirim…');
+    try { const r = await api.pesertaVote(S.token, P.id, m, ($('#fk', app) || {}).value || ''); if (!r.ok) { toast(r.pesan); sibuk(el, false); return; }
+      S.inter.polling = Object.assign({}, r.polling, { pilihan_saya: m, komentar_saya: (($('#fk', app) || {}).value || '').trim() || null }); S.fabPilih = null; gambarFab(); toast('Terima kasih! Vote minggu ke-' + m + ' tersimpan.'); }
+    catch (e) { toast(e.message); sibuk(el, false); }
+  },
+  'fab-kirim-nilai': async (el) => {
+    const K = S.inter.kegiatan, b = S.fabBintang || K.bintang_saya; if (!b) return toast('Pilih jumlah bintang dulu, ya.');
+    const kr = (($('#fkr', app) || {}).value || '').trim(), an = !!(($('#fan', app) || {}).checked);
+    sibuk(el, true, 'Mengirim…');
+    try { const r = await api.pesertaUlas(S.token, K.id, b, kr, an); if (!r.ok) { toast(r.pesan); sibuk(el, false); return; }
+      Object.assign(K, { bintang_saya: b, kritik_saran_saya: kr || null, anonim_saya: an }); S.fabBintang = null;
+      if (S.inter.polling && !S.inter.polling.pilihan_saya) S.fabTab = 'vote'; gambarFab(); toast('Terima kasih atas penilaianmu! 🙏'); }
+    catch (e) { toast(e.message); sibuk(el, false); }
+  },
   'hadir-mode': (el) => { S.hadirMode = el.dataset.id; render(true); },
   'sel-ket': (el) => {
     const a = S.absenSaya; const k = a && a.kegiatan[Number(el.dataset.i)]; if (!k) return;
@@ -1121,6 +1295,9 @@ const AKSI = {
     catch (e) { toast(e.message); sibuk(el, false); }
   },
   'salin-pin': (el) => { const p = S.list.find((x) => x.id === el.dataset.id); if (p && S.pins) salin('SSO Health360 — ' + p.nama_lengkap + ' · Kode: ' + p.kode + ' · PIN: ' + S.pins[p.id], 'Kode & PIN ' + namaDepan(p.nama_lengkap) + ' disalin.'); },
+  'pol-atur': async (el) => { sibuk(el, true, '…'); try { await api.aturPolling(Number(el.dataset.id), el.dataset.buka === '1'); toast(el.dataset.buka === '1' ? 'Vote dibuka lagi.' : 'Vote ditutup.'); muatTab(); } catch (e) { toast(e.message); sibuk(el, false); } },
+  'pol-hapus': (el) => { modal(`<h2>Hapus vote ini?</h2><p class="muted">Semua suara dan komentar pada vote ini ikut terhapus.</p><div class="row wrapx"><button class="btn danger" data-act="pol-hapus-ya" data-id="${esc(el.dataset.id)}">Ya, hapus</button><button class="btn ghost" data-act="tutup">Batal</button></div>`); },
+  'pol-hapus-ya': async (el) => { sibuk(el, true, 'Menghapus…'); try { await api.hapusPolling(Number(el.dataset.id)); tutupModal(); toast('Vote dihapus.'); muatTab(); } catch (e) { toast(e.message); sibuk(el, false); } },
   'abs-mode': async (el) => { S.absMode = el.dataset.id; const box = $('#tab'); box.innerHTML = '<div class="boot">Memuat…</div>'; try { await muatAbsensi(); box.innerHTML = tAbsensi(); } catch (e) { box.innerHTML = `<div class="err">${esc(e.message)}</div>`; } },
   'abs-bidang': (el) => { S.absBidang = el.dataset.id; $('#tab').innerHTML = tAbsensi(); },
   'keg-pilih': async (el) => { S.kegPilih = Number(el.dataset.id) || el.dataset.id; const box = $('#tab'); try { S.absen = await api.absensi(S.kegPilih); box.innerHTML = tAbsensi(); } catch (e) { toast(e.message); } },
@@ -1307,6 +1484,16 @@ const FORM = {
     sibuk(btn, true, 'Menyimpan…');
     await api.ubahPeserta(id, nama, jk, bidang);
     S.list = await api.daftarPeserta(S.cari); tutupModal(); $('#tab').innerHTML = tPeserta(); toast('Data ' + namaDepan(nama) + ' diperbarui.');
+  },
+  async polling(f, btn) {
+    const b = f.elements.bulan.value; if (!b) return salah(f, 'Pilih bulan.');
+    sibuk(btn, true, 'Membuka…'); await api.buatPolling(b + '-01'); toast('Vote dibuka. Peserta akan melihatnya di Beranda.'); muatTab();
+  },
+  async jadwal(f, btn) {
+    const t = f.elements.tanggal.value, n = f.elements.nama.value.trim();
+    if (!t) return salah(f, 'Pilih tanggal.'); if (n.length < 2) return salah(f, 'Isi nama kegiatan.');
+    sibuk(btn, true, 'Membuat…'); const r = await api.simpanKegiatan(null, t, n); S.kegPilih = r.id;
+    toast('Kegiatan dibuat: ' + n + ', ' + fmtTgl(t) + '.'); muatTab();
   },
   async kegiatan(f, btn) {
     const t = f.elements.tanggal.value, n = f.elements.nama.value.trim();
