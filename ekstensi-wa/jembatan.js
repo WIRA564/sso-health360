@@ -14,6 +14,10 @@
       });
     } else if (d.type === 'SSO_WA_BERHENTI') {
       chrome.runtime.sendMessage({ jenis: 'berhenti' });
+    } else if (d.type === 'SSO_WA_BOT_SETEL') {
+      chrome.runtime.sendMessage(Object.assign({}, d.data || {}, { jenis: 'bot-setel' }), (r) => balas(Object.assign({ type: 'SSO_WA_BOT_HASIL', dariEkstensi: true }, r || { ok: false })));
+    } else if (d.type === 'SSO_WA_BOT_CEK') {
+      chrome.runtime.sendMessage({ jenis: 'bot-status' }, (r) => balas(Object.assign({ type: 'SSO_WA_BOT_HASIL', dariEkstensi: true }, r || { ok: false })));
     } else if (d.type === 'SSO_WA_CEK') {
       chrome.runtime.sendMessage({ jenis: 'status' }, (r) => balas(Object.assign({ type: 'SSO_WA_STATUS', dariEkstensi: true }, r || {})));
     }

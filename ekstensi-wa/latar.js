@@ -58,6 +58,7 @@ async function jalankan(antrean, jeda) {
       await tungguTermuat(tab);
       const r = await mintaKirim(tab);
       S.i++; S.hasil.push({ nama: it.nama, no: it.no, ok: !!r.ok, alasan: r.ok ? '' : (r.alasan || 'gagal') });
+      if (r.ok) { const bt = (await chrome.storage.local.get('blastTeks')).blastTeks || {}; bt[it.no] = it.teks.slice(0, 200); const ks = Object.keys(bt); if (ks.length > 600) ks.slice(0, ks.length - 600).forEach((x) => delete bt[x]); await chrome.storage.local.set({ blastTeks: bt }); }
       if (r.ok) { const k = await chrome.storage.local.get('harian'); const h = k.harian && k.harian.tgl === hariIni() ? k.harian : { tgl: hariIni(), n: 0 }; h.n++; await chrome.storage.local.set({ harian: h }); }
       lapor();
       if (!r.ok && r.alasan === 'belum_login') { S.pesan = 'WhatsApp Web belum login. Scan QR dulu, lalu kirim ulang.'; break; }
@@ -92,5 +93,37 @@ chrome.runtime.onMessage.addListener((m, pengirim, balas) => {
     })();
     return true;
   }
+});
+// ---------- BOT balas otomatis ----------
+async function tanyaBot(m) {
+  const { bot } = await chrome.storage.local.get('bot');
+  if (!bot || !bot.kunci || !bot.url) return { status: 'kunci', pesan: 'Bot belum disambungkan dari web petugas.' };
+  try {
+    const r = await fetch(bot.url.replace(/\/$/, '') + '/functions/v1/bot-wa', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: bot.anon, Authorization: 'Bearer ' + bot.anon },
+      body: JSON.stringify({ kunci: bot.kunci, no: m.no || '', nama: m.nama || '', anggota: !!m.anggota, riwayat: m.riwayat || [] }) });
+    return await r.json();
+  } catch (e) { return { status: 'error', pesan: 'Tidak bisa menghubungi server: ' + e.message }; }
+}
+chrome.runtime.onMessage.addListener((m, _p, balas) => {
+  if (!m || typeof m !== 'object') return;
+  if (m.jenis === 'bot-tanya') { tanyaBot(m).then(balas); return true; }
+  if (m.jenis === 'bot-setel') {
+    (async () => {
+      const { bot: lama = {} } = await chrome.storage.local.get('bot');
+      const b = { ...lama };
+      if (typeof m.kunci === 'string' && m.kunci.startsWith('ssobot_')) b.kunci = m.kunci;
+      if (typeof m.url === 'string' && /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(m.url)) b.url = m.url;
+      if (typeof m.anon === 'string' && m.anon.length > 20) b.anon = m.anon;
+      if (Array.isArray(m.direktori)) b.direktori = m.direktori.filter((x) => x && x.nama).slice(0, 1000).map((x) => ({ nama: String(x.nama).slice(0, 100), no: /^62\d{8,13}$/.test(String(x.no || '')) ? String(x.no) : '' }));
+      if (Array.isArray(m.kataKunci)) b.kataKunci = m.kataKunci.map((x) => String(x).slice(0, 40)).slice(0, 300);
+      if (m.setelan && typeof m.setelan === 'object') b.setelan = m.setelan;
+      if (typeof m.aktif === 'boolean') b.aktif = m.aktif && !!b.kunci;
+      await chrome.storage.local.set({ bot: b, botStatus: { w: Date.now(), teks: b.aktif ? 'Bot aktif. Pastikan tab WhatsApp Web terbuka.' : 'Bot nonaktif.' } });
+      if (b.aktif) { const ada = await chrome.tabs.query({ url: WA + '*' }); if (!ada.length) chrome.tabs.create({ url: WA, active: false }); }
+      balas({ ok: true, aktif: !!b.aktif, anggota: (b.direktori || []).length });
+    })();
+    return true;
+  }
+  if (m.jenis === 'bot-status') { chrome.storage.local.get(['bot', 'botStatus', 'botLog']).then((s) => balas({ ok: true, aktif: !!(s.bot && s.bot.aktif), tersambung: !!(s.bot && s.bot.kunci), anggota: s.bot && s.bot.direktori ? s.bot.direktori.length : 0, status: s.botStatus || null, log: (s.botLog || []).slice(-20) })); return true; }
 });
 chrome.runtime.onInstalled.addListener(() => { chrome.action.setBadgeText({ text: '' }); });

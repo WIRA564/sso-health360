@@ -161,6 +161,18 @@ function supaApi() {
     async tulisWa(info, instruksi) { const { data } = await sb.auth.getSession(); const jwt = data && data.session && data.session.access_token;
       const r = await fetch(CFG.supabaseUrl.replace(/\/$/, '') + '/functions/v1/asisten', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.supabaseAnonKey, Authorization: 'Bearer ' + (jwt || CFG.supabaseAnonKey) }, body: JSON.stringify({ mode: 'tulis_wa', info, instruksi }) }).catch(() => null);
       if (!r) return { status: 'error' }; return r.json().catch(() => ({ status: 'error' })); },
+    botSetelan: () => rpc('admin_setelan_bot'),
+    botSimpanSetelan: (d) => rpc('admin_simpan_setelan_bot', { p_data: d }),
+    botPengetahuan: () => rpc('admin_daftar_pengetahuan'),
+    botSimpanPengetahuan: (id, t, i, a) => rpc('admin_simpan_pengetahuan', { p_id: id, p_topik: t, p_isi: i, p_aktif: a }),
+    botHapusPengetahuan: (id) => rpc('admin_hapus_pengetahuan', { p_id: id }),
+    botBuatKunci: () => rpc('admin_buat_kunci_bot'),
+    botCabutKunci: () => rpc('admin_cabut_kunci_bot'),
+    botTandai: (id) => rpc('admin_tandai_log_bot', { p_id: id }),
+    botKonfig: () => ({ url: CFG.supabaseUrl.replace(/\/$/, ''), anon: CFG.supabaseAnonKey }),
+    async botUji(teks) { const { data } = await sb.auth.getSession(); const jwt = data && data.session && data.session.access_token; if (!jwt) throw new Error('Sesi petugas berakhir. Masuk lagi.');
+      const r = await fetch(CFG.supabaseUrl.replace(/\/$/, '') + '/functions/v1/bot-wa', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.supabaseAnonKey, Authorization: 'Bearer ' + jwt }, body: JSON.stringify({ riwayat: [{ dari: 'mereka', teks }] }) }).catch(() => null);
+      if (!r) throw new Error('Gagal terhubung ke server.'); const j = await r.json().catch(() => ({})); if (j.status !== 'ok') throw new Error(j.pesan || 'Bot belum siap.'); return j; },
     tambahDok2: (d) => rpc('admin_tambah_dok2', { p_kegiatan: d.kegiatan, p_path: d.path, p_pratinjau: d.pratinjau, p_jpg: d.jpg || null, p_jenis: d.jenis, p_nama: d.nama, p_mime: d.mime, p_ukuran: d.ukuran, p_ukuran_jpg: d.ukuranJpg || null, p_lebar: d.lebar || null, p_tinggi: d.tinggi || null, p_ket: d.ket || null }),
     async asisten(t, riwayat, pakaiHasil) {
       const r = await fetch(CFG.supabaseUrl.replace(/\/$/, '') + '/functions/v1/asisten', {
@@ -228,7 +240,9 @@ function demoApi() {
   [['p2', 2, 'Sabtu pagi lebih enak'], ['p3', 3, null], ['p4', 2, 'Setelah UAS ya']].forEach(([pp, m, kom]) => db.suara.push({ pol: 900, p: pp, m, kom, w: new Date().toISOString() }));
   [['p2', 5, 'Seru! Tambah games kelompok', false], ['p4', 4, 'Airnya kurang, mohon disiapkan lebih banyak', true]].forEach(([pp, b, kr, an]) => db.ulasan.push({ k: 100, p: pp, b, kr, an, w: new Date().toISOString() }));
   db.skrining.push({ id: uid(), peserta_id: 'p2', tanggal: tgl(0), sistolik: 112, diastolik: 72, nadi: 72, berat_kg: 52, tinggi_cm: 158, lingkar_pinggang_cm: 70, lingkar_lengan_cm: 24.5, parq_ada_ya: false, status_olahraga: 'boleh', catatan_untuk_peserta: null, dibuat: '9' });
-  db.baca = {}; db.fotoInfo = {}; db.infoId = 2;
+  db.baca = {}; db.fotoInfo = {}; db.infoId = 2; db.botLog = []; db.botKunci = null;
+  db.botSet = { nama_bot: 'Asisten SSO', tanda_tangan: '— 🤖 Asisten SSO (balasan otomatis)', jam_mulai: '06:00:00', jam_selesai: '22:00:00', hanya_anggota: true, pesan_teruskan: 'Pertanyaanmu sudah kuteruskan ke panitia ya, nanti dibalas langsung 🙏' };
+  db.ilmu = [{ id: 1, topik: 'Iuran & biaya', isi: 'Iuran SSO Rp10.000 per kegiatan (parkir & tiket sudah termasuk), dibayar ke bendahara saat registrasi.', aktif: true }];
   { const f = (a, b, t) => 'data:image/svg+xml;base64,' + btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><defs><linearGradient id="g" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="1200" height="800" fill="url(#g)"/><path d="M0 620 L300 300 L520 520 L760 220 L1200 640 L1200 800 L0 800Z" fill="rgba(15,60,45,.75)"/><circle cx="950" cy="170" r="70" fill="#FFD27A"/><text x="60" y="760" font-family="sans-serif" font-size="56" fill="#fff">${t}</text></svg>`);
     const d = new Date(); d.setDate(d.getDate() + 6); const h = isoLokal(d);
     db.info = [{ id: 1, judul: 'SSO Desember: Hiking Curug Lawe', jenis: 'kegiatan', tanggal: h, jam_mulai: '05:30:00', jam_selesai: '11:00:00', lokasi: 'Basecamp Curug Lawe, Gunungpati', maps_url: 'https://www.google.com/maps/search/?api=1&query=Curug+Lawe+Semarang', bawa: ['Air minum 1,5 L', 'Sepatu tidak licin', 'Jas hujan', 'Bekal sarapan', 'Obat pribadi'], isi: 'Titik kumpul di depan gedung FK pukul 05.00, berangkat bersama naik motor.\n- Iuran parkir & tiket Rp15.000\n- Ibadah singkat di lokasi\n- Pulang ±11.00', peringatan: 'Jangan ikut trekking bila demam, nyeri dada, atau tensi ≥140/90. Jalur licin saat hujan; ikuti arahan panitia.', kontak: 'Wira (Mikat) 0812-3456-7890', foto: ['demo/1', 'demo/2'], tampil_popup: true, aktif: true },
@@ -360,6 +374,18 @@ function demoApi() {
     async hapusFotoInfo() {},
     async kirimWa() { await wait(300); return { status: 'belum_aktif' }; },
     async tulisWa() { await wait(600); return { status: 'belum_aktif' }; },
+    async botSetelan() { wajib('admin', 'petugas'); await wait(); return { setelan: db.botSet, kunci_aktif: !!db.botKunci, kunci_dipakai: null, log: db.botLog.slice().reverse() }; },
+    async botSimpanSetelan(d) { await wait(); Object.assign(db.botSet, d); },
+    async botPengetahuan() { await wait(); return db.ilmu.slice(); },
+    async botSimpanPengetahuan(id, t, i, a) { await wait(); if (id) Object.assign(db.ilmu.find((x) => x.id === id), { topik: t, isi: i, aktif: a }); else db.ilmu.unshift({ id: Date.now(), topik: t, isi: i, aktif: a }); },
+    async botHapusPengetahuan(id) { db.ilmu = db.ilmu.filter((x) => x.id !== id); },
+    async botBuatKunci() { await wait(); db.botKunci = 'ssobot_demo' + uid(); return { kunci: db.botKunci }; },
+    async botCabutKunci() { db.botKunci = null; },
+    async botTandai(id) { const x = db.botLog.find((y) => y.id === id); if (x) x.status = 'selesai'; },
+    botKonfig: () => ({ url: '', anon: '' }),
+    async botUji(teks) { await wait(700); const q = teks.toLowerCase(); const x = db.ilmu.find((k) => k.aktif && k.topik.toLowerCase().split(/\W+/).some((w) => w.length > 3 && q.includes(w))) || (/(jam|kapan|kumpul|bawa|lokasi|dimana)/.test(q) && { topik: db.info[0].judul, isi: 'Tanggal ' + db.info[0].tanggal + ', jam ' + db.info[0].jam_mulai.slice(0, 5) + ', lokasi ' + db.info[0].lokasi + '. Bawa: ' + db.info[0].bawa.join(', ') });
+      const r = x ? { status: 'ok', tindakan: 'jawab', teks: 'Halo! Ini info soal *' + x.topik + '*:\n' + x.isi + '\n\n' + db.botSet.tanda_tangan, mode: 'dasar' } : { status: 'ok', tindakan: /sso|pmkp|iuran|izin/.test(q) ? 'teruskan' : 'abaikan', teks: /sso|pmkp|iuran|izin/.test(q) ? db.botSet.pesan_teruskan : '', mode: 'dasar' };
+      db.botLog.push({ id: Date.now(), waktu: new Date().toISOString(), nama: 'Uji', no_wa: null, pertanyaan: teks, jawaban: r.teks, status: r.tindakan === 'jawab' ? 'dijawab' : r.tindakan === 'teruskan' ? 'diteruskan' : 'diabaikan' }); return r; },
     async asisten() { await wait(500); return { status: 'belum_aktif' }; },
     async unggah() { throw new Error('Unggah dokumentasi hanya tersedia di versi online.'); },
     async ubahKetDok() { await wait(); },
@@ -2398,7 +2424,7 @@ document.addEventListener('change', (e) => {
 function tInfo() {
   const g = S.infoAdm || [], ro = S.admin.peran === 'pengurus', adaWa = S.list.filter((p) => p.no_wa).length;
   return `<div class="row between wrapx"><div><h1>Pengumuman &amp; WhatsApp</h1><p class="small muted">Pengumuman muncul otomatis sebagai pop-up setelah peserta login, lalu tetap tersimpan di menu Pemberitahuan (ikon lonceng).</p></div>
-    ${ro ? '' : `<div class="row wrapx" style="gap:8px"><button class="btn" data-act="info-baru">${S.infoEdit === 'baru' ? 'Tutup formulir' : '+ Buat pengumuman'}</button><button class="btn ghost" data-act="wa-buka">💬 Pesan WA</button><button class="btn ghost" data-act="wa-nomor">📱 Nomor WA (${adaWa}/${S.list.length})</button></div>`}</div>
+    ${ro ? '' : `<div class="row wrapx" style="gap:8px"><button class="btn" data-act="info-baru">${S.infoEdit === 'baru' ? 'Tutup formulir' : '+ Buat pengumuman'}</button><button class="btn ghost" data-act="wa-buka">💬 Pesan WA</button><button class="btn ghost" data-act="wa-nomor">📱 Nomor WA (${adaWa}/${S.list.length})</button><button class="btn ghost" data-act="bot-buka">🤖 Bot balas otomatis</button></div>`}</div>
   ${S.infoEdit ? formInfo() : ''}
   ${g.length ? `<div class="stack">${g.map((x) => { const j = JENIS_INFO[x.jenis] || JENIS_INFO.info, hm = hitungMundur(x);
     return `<div class="card infoadm ${x.aktif ? '' : 'mati'}"><div class="row" style="align-items:flex-start;gap:12px">
@@ -2719,6 +2745,129 @@ Object.assign(AKSI, {
   'wa-ext-stop': () => { window.postMessage({ type: 'SSO_WA_BERHENTI' }, location.origin); toast('Menghentikan setelah pesan yang sedang diproses…'); },
   'wa-ext-ulang': () => { const x = S.ext; const gagalNo = new Set(x.hasil.filter((h) => !h.ok).map((h) => h.no)); const L = (x.daftar || []).filter((p) => gagalNo.has(p.no_wa)); if (!L.length) return; mulaiExt(L, x.pid); },
   'wa-pasang': () => { S.wa.pasang = true; gambarWa(); }
+});
+
+/* =====================================================================
+   BOT BALAS OTOMATIS WHATSAPP — panel petugas
+   ===================================================================== */
+S.bot = null; // { tab, data, ilmu, edit, uji, ext }
+const TEMPLAT_ILMU = [
+  ['Iuran & biaya', 'Iuran SSO: Rp… per kegiatan, dibayar ke bendahara (nama/nomor) saat registrasi di lokasi. Bisa transfer ke …'],
+  ['Kontak panitia', 'Narahubung SSO: … (Mikat) 08…; untuk izin tidak hadir hubungi … paling lambat H-1.'],
+  ['Izin tidak hadir', 'Kalau berhalangan, kabari narahubung paling lambat H-1 dengan alasan singkat. Status akan dicatat Sakit/Izin, bukan Alpa.'],
+  ['Cara login website', 'Buka https://wira564.github.io/sso-health360/ lalu masuk dengan kode peserta (contoh SSO-ABC12) dan PIN 6 angka. Lupa PIN? Minta petugas mengatur ulang.'],
+  ['Pakaian & perlengkapan', 'Pakai baju olahraga yang nyaman, sepatu olahraga, bawa botol minum sendiri dan handuk kecil.'],
+];
+function kataKunciBot() {
+  const w = new Set();
+  (S.bot && S.bot.ilmu || []).filter((x) => x.aktif).forEach((x) => norm2(x.topik).split(' ').forEach((k) => { if (k.length >= 4) w.add(k); }));
+  (S.infoAdm || []).filter((x) => x.aktif).forEach((x) => norm2(x.judul + ' ' + (x.lokasi || '')).split(' ').forEach((k) => { if (k.length >= 4) w.add(k); }));
+  return Array.from(w).slice(0, 300);
+}
+function norm2(t) { return String(t || '').toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim(); }
+function htmlBot() {
+  const b = S.bot, d = b.data || {}, st = d.setelan || {}, tab = b.tab;
+  const tabs = [['ilmu', '📚 Pengetahuan'], ['uji', '💬 Uji bot'], ['log', '🧾 Riwayat' + ((d.log || []).filter((x) => x.status === 'diteruskan').length ? ' (' + (d.log || []).filter((x) => x.status === 'diteruskan').length + ')' : '')], ['setel', '⚙️ Setelan & sambung']];
+  let isi = '';
+  if (tab === 'ilmu') {
+    const e = b.edit;
+    isi = `<p class="small muted">Bot menjawab dari <b>pengumuman aktif</b> dan <b>jadwal kegiatan</b> (otomatis), ditambah topik di bawah. Tambahkan topik apa saja: iuran, retret, kontak, aturan, FAQ, sehingga bot bisa dipakai terus untuk kegiatan apa pun.</p>
+    ${e ? `<form data-form="bot-ilmu" novalidate style="display:flex;flex-direction:column;gap:8px;background:var(--soft);border-radius:14px;padding:12px">
+      <div><label class="lbl" for="bkT">Topik</label><input id="bkT" name="topik" maxlength="120" value="${esc(e.topik || '')}" placeholder="mis. Iuran & biaya"></div>
+      <div><label class="lbl" for="bkI">Isi / jawaban yang benar</label><textarea id="bkI" name="isi" rows="5" maxlength="6000" placeholder="Tulis fakta selengkapnya. Bot hanya menjawab berdasarkan tulisan ini.">${esc(e.isi || '')}</textarea></div>
+      <label class="row small"><input type="checkbox" name="aktif" ${e.aktif !== false ? 'checked' : ''}> Aktif (dipakai bot)</label>
+      <div id="err" class="err" role="alert" hidden></div>
+      <div class="row wrapx" style="gap:8px"><button class="btn sm" type="submit">Simpan topik</button><button type="button" class="btn sm ghost" data-act="bot-batal">Batal</button></div></form>`
+      : `<div class="row wrapx" style="gap:6px"><button class="btn sm" data-act="bot-tambah">+ Topik baru</button>${TEMPLAT_ILMU.filter(([t]) => !(b.ilmu || []).some((x) => x.topik === t)).map(([t], i) => `<button class="chip mini" data-act="bot-templat" data-id="${i}">+ ${esc(t)}</button>`).join('')}</div>`}
+    <div class="walist" style="max-height:300px">${(b.ilmu || []).map((x) => `<div class="warow" style="align-items:flex-start;cursor:default"><span><b>${esc(x.topik)}</b>${x.aktif ? '' : ' <span class="pill t-muted">nonaktif</span>'}<br><span class="tiny muted">${esc(x.isi.slice(0, 140))}${x.isi.length > 140 ? '…' : ''}</span></span><span class="row" style="gap:4px"><button class="btn sm ghost" data-act="bot-ubah" data-id="${esc(x.id)}">Ubah</button><button class="btn sm danger" data-act="bot-hapus" data-id="${esc(x.id)}">Hapus</button></span></div>`).join('') || '<p class="small muted" style="padding:10px">Belum ada topik. Bot tetap bisa menjawab dari pengumuman & jadwal.</p>'}</div>`;
+  } else if (tab === 'uji') {
+    const u = b.uji;
+    isi = `<p class="small muted">Coba tanyakan seperti anggota bertanya di WhatsApp. Uji tidak mengirim apa pun ke WhatsApp.</p>
+    <div class="row" style="gap:8px"><input id="bujiT" maxlength="500" placeholder="mis. kak besok kumpul jam berapa? bawa apa aja?" style="flex:1"><button class="btn sm" data-act="bot-uji">Tanya</button></div>
+    ${u ? `<div class="wabubble" style="background:var(--soft)">${esc(u.tanya)}</div>${u.memuat ? '<p class="small muted">Bot sedang berpikir…</p>' : `<div class="small"><span class="pill ${u.tindakan === 'jawab' ? 't-ok' : u.tindakan === 'teruskan' ? 't-warn' : 't-muted'}">${u.tindakan === 'jawab' ? '✓ Bot menjawab' : u.tindakan === 'teruskan' ? '↪ Diteruskan ke panitia' : '⏸ Diabaikan (bukan urusan SSO)'}</span> <span class="tiny muted">${u.mode === 'ai' ? 'AI' : 'mode dasar (tanpa AI)'}</span></div>${u.teks ? `<div class="wabubble">${waHtml(u.teks)}</div>` : ''}${u.mode !== 'ai' ? '<p class="tiny muted">Mode dasar hanya mencocokkan kata kunci. Isi GEMINI_API_KEY (gratis) di Supabase agar bot memahami pertanyaan seperti manusia.</p>' : ''}`}` : ''}`;
+  } else if (tab === 'log') {
+    const L = d.log || [];
+    isi = `<p class="small muted">Pertanyaan yang <b>diteruskan</b> perlu kamu balas manual. Riwayat disimpan 60 hari.</p>
+    <div class="walist" style="max-height:380px">${L.map((x) => `<div class="warow" style="align-items:flex-start;cursor:default;flex-wrap:wrap"><span style="flex:1;min-width:200px"><span class="pill ${x.status === 'dijawab' ? 't-ok' : x.status === 'diteruskan' ? 't-warn' : 't-muted'}">${esc(x.status)}</span> <b>${esc(x.nama || x.no_wa || '?')}</b> <span class="tiny muted">${esc(new Date(x.waktu).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span><br><span class="small">❓ ${esc((x.pertanyaan || '').slice(0, 200))}</span>${x.status === 'dijawab' ? `<br><span class="tiny muted">🤖 ${esc((x.jawaban || '').slice(0, 200))}</span>` : ''}</span>
+      ${x.status === 'diteruskan' ? `<span class="row" style="gap:4px">${x.no_wa ? `<a class="btn sm" href="https://wa.me/${esc(x.no_wa)}" target="_blank" rel="noopener">Balas di WA</a>` : ''}<button class="btn sm ghost" data-act="bot-selesai" data-id="${esc(x.id)}">Selesai</button></span>` : ''}</div>`).join('') || '<p class="small muted" style="padding:10px">Belum ada pesan yang diproses bot.</p>'}</div>`;
+  } else {
+    isi = `<form data-form="bot-setel" novalidate style="display:flex;flex-direction:column;gap:8px">
+      <div class="grid2"><div><label class="lbl" for="bsN">Nama bot</label><input id="bsN" name="nama_bot" maxlength="40" value="${esc(st.nama_bot || 'Asisten SSO')}"></div>
+        <div><label class="lbl" for="bsT">Tanda tangan di akhir balasan</label><input id="bsT" name="tanda_tangan" maxlength="80" value="${esc(st.tanda_tangan ?? '— 🤖 Asisten SSO (balasan otomatis)')}"></div></div>
+      <div class="grid2"><div><label class="lbl" for="bsM">Aktif mulai</label><input id="bsM" name="jam_mulai" type="time" value="${esc((st.jam_mulai || '06:00').slice(0, 5))}"></div><div><label class="lbl" for="bsS">Sampai</label><input id="bsS" name="jam_selesai" type="time" value="${esc((st.jam_selesai || '22:00').slice(0, 5))}"></div></div>
+      <div><label class="lbl" for="bsP">Balasan saat diteruskan ke panitia</label><input id="bsP" name="pesan_teruskan" maxlength="300" value="${esc(st.pesan_teruskan || 'Pertanyaanmu sudah kuteruskan ke panitia ya, nanti dibalas langsung 🙏')}"></div>
+      <label class="row small"><input type="checkbox" name="hanya_anggota" ${st.hanya_anggota !== false ? 'checked' : ''}> Hanya membalas anggota terdaftar (disarankan, agar teman/keluarga tidak dibalas bot)</label>
+      <div id="err" class="err" role="alert" hidden></div><button class="btn sm" type="submit" style="align-self:flex-start">Simpan setelan</button></form>
+    <div style="border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:8px">
+      <b>Sambungkan ke ekstensi</b>
+      <p class="small">${d.kunci_aktif ? '🟢 Kunci bot aktif' + (d.kunci_dipakai ? ' · terakhir dipakai ' + esc(new Date(d.kunci_dipakai).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : ' · belum pernah dipakai') : '⚪ Belum ada kunci bot.'} · Ekstensi: ${EXT ? '🟢 terpasang (v' + esc(EXT) + ')' : '🔴 belum terpasang di Chrome ini'}${b.ext ? ' · Bot ' + (b.ext.aktif ? '<b>AKTIF</b>' : 'nonaktif') + ' (' + esc(b.ext.anggota || 0) + ' anggota dikenali)' : ''}</p>
+      ${EXT ? `<div class="row wrapx" style="gap:8px"><button class="btn sm" data-act="bot-sambung">🔌 ${d.kunci_aktif ? 'Sambungkan ulang & aktifkan' : 'Sambungkan & aktifkan bot'}</button>${b.ext && b.ext.tersambung ? `<button class="btn sm ghost" data-act="bot-perbarui">🔄 Perbarui data anggota</button><button class="btn sm ghost" data-act="bot-onoff">${b.ext.aktif ? '⏸ Matikan bot' : '▶ Nyalakan bot'}</button>` : ''}${d.kunci_aktif ? '<button class="btn sm danger" data-act="bot-cabut">Cabut kunci</button>' : ''}</div>`
+        : `<p class="small muted">Pasang dulu ekstensi “SSO WA Pengirim” di Chrome laptop yang membuka WhatsApp Web (lihat Pesan WA › Pasang ekstensi), lalu buka halaman ini di Chrome yang sama.</p>`}
+      <p class="tiny muted">Cara kerja: biarkan Chrome & tab WhatsApp Web terbuka di laptop. Bot memeriksa chat belum dibaca tiap 10 detik, hanya membuka chat pribadi anggota yang pratinjaunya berhubungan dengan SSO, lalu menjawab dari data di atas. Bot berhenti sementara bila kamu sedang memakai WhatsApp Web atau baru membalas chat itu (≤30 menit). Isi pertanyaan dikirim ke server SSO & penyedia AI untuk diproses; riwayat disimpan 60 hari.</p>
+    </div>`;
+  }
+  return `<div class="row between"><div><h2>🤖 Bot balas otomatis WhatsApp</h2><p class="small muted">Menjawab pertanyaan anggota dari data SSO · pertanyaan di luar data diteruskan ke kamu</p></div><button class="iconbtn" data-act="tutup" aria-label="Tutup">✕</button></div>
+    <div class="row wrapx" style="gap:6px">${tabs.map(([k, t]) => `<button class="chip" data-act="bot-tab" data-id="${k}" aria-selected="${tab === k}">${t}</button>`).join('')}</div>${isi}`;
+}
+function gambarBot() { const m = $('#modal'); if (!m || m.hidden || !S.bot) return; const d = m.querySelector('[role=dialog]'); if (d && d.querySelector('[data-act=bot-tab]')) d.innerHTML = htmlBot(); }
+async function muatBot() { const [d, i] = await Promise.all([api.botSetelan(), api.botPengetahuan()]); S.bot.data = d; S.bot.ilmu = i; }
+function cekExtBot() { if (EXT) window.postMessage({ type: 'SSO_WA_BOT_CEK' }, location.origin); }
+window.addEventListener('message', (e) => {
+  if (e.source !== window || e.origin !== location.origin || !e.data || !e.data.dariEkstensi || e.data.type !== 'SSO_WA_BOT_HASIL' || !S.bot) return;
+  if (e.data.ok) S.bot.ext = { aktif: !!e.data.aktif, tersambung: e.data.tersambung !== false, anggota: e.data.anggota || 0 };
+  gambarBot();
+});
+function kirimKeExt(data) { window.postMessage({ type: 'SSO_WA_BOT_SETEL', data }, location.origin); setTimeout(cekExtBot, 600); }
+const direktoriBot = () => S.list.map((p) => ({ nama: p.nama_lengkap, no: p.no_wa || '' }));
+Object.assign(AKSI, {
+  'bot-buka': async () => {
+    S.bot = { tab: 'ilmu', data: null, ilmu: [], edit: null, uji: null, ext: null };
+    modal('<p class="small muted">Memuat bot…</p><span data-act="bot-tab" hidden></span>'); $('#modal').classList.add('lebar');
+    try { await muatBot(); } catch (e) { toast(e.message); }
+    gambarBot(); cekExtBot();
+  },
+  'bot-tab': (el) => { S.bot.tab = el.dataset.id; S.bot.edit = null; gambarBot(); if (el.dataset.id === 'setel') cekExtBot(); },
+  'bot-tambah': () => { S.bot.edit = { aktif: true }; gambarBot(); $('#bkT').focus(); },
+  'bot-templat': (el) => { const [t, i] = TEMPLAT_ILMU[Number(el.dataset.id)]; S.bot.edit = { topik: t, isi: i, aktif: true }; gambarBot(); $('#bkI').focus(); },
+  'bot-ubah': (el) => { S.bot.edit = Object.assign({}, S.bot.ilmu.find((x) => String(x.id) === el.dataset.id)); gambarBot(); },
+  'bot-batal': () => { S.bot.edit = null; gambarBot(); },
+  'bot-hapus': async (el) => { const x = S.bot.ilmu.find((y) => String(y.id) === el.dataset.id); if (!x || !confirm('Hapus topik “' + x.topik + '”?')) return; try { await api.botHapusPengetahuan(x.id); await muatBot(); gambarBot(); toast('Topik dihapus.'); } catch (e) { toast(e.message); } },
+  'bot-uji': async () => {
+    const t = ($('#bujiT') || {}).value || ''; if (t.trim().length < 2) return toast('Tulis pertanyaannya dulu.');
+    S.bot.uji = { tanya: t, memuat: true }; gambarBot();
+    try { const r = await api.botUji(t); S.bot.uji = { tanya: t, tindakan: r.tindakan || 'teruskan', teks: r.teks || (r.pesan || ''), mode: r.mode }; }
+    catch (e) { S.bot.uji = { tanya: t, tindakan: 'teruskan', teks: e.message }; }
+    gambarBot(); const i = $('#bujiT'); if (i) i.value = '';
+  },
+  'bot-selesai': async (el) => { try { await api.botTandai(Number(el.dataset.id)); const x = (S.bot.data.log || []).find((y) => String(y.id) === el.dataset.id); if (x) x.status = 'selesai'; gambarBot(); } catch (e) { toast(e.message); } },
+  'bot-sambung': async (el) => {
+    if (S.bot.data && S.bot.data.kunci_aktif && !confirm('Membuat kunci baru akan memutus ekstensi lain yang memakai kunci lama. Lanjutkan?')) return;
+    sibuk(el, true, 'Menyambungkan…');
+    try { const k = await api.botBuatKunci(); const cfg = api.botKonfig();
+      kirimKeExt({ kunci: k.kunci, url: cfg.url, anon: cfg.anon, direktori: direktoriBot(), kataKunci: kataKunciBot(), setelan: S.bot.data && S.bot.data.setelan, aktif: true });
+      await muatBot(); toast('Bot tersambung & aktif. Biarkan tab WhatsApp Web terbuka.'); konfeti(); }
+    catch (e) { toast(e.message); }
+    gambarBot();
+  },
+  'bot-perbarui': () => { kirimKeExt({ direktori: direktoriBot(), kataKunci: kataKunciBot(), setelan: S.bot.data && S.bot.data.setelan }); toast('Data anggota & kata kunci di ekstensi diperbarui.'); },
+  'bot-onoff': () => { kirimKeExt({ aktif: !(S.bot.ext && S.bot.ext.aktif) }); },
+  'bot-cabut': async () => { if (!confirm('Cabut kunci? Semua ekstensi yang tersambung berhenti membalas.')) return; try { await api.botCabutKunci(); kirimKeExt({ aktif: false }); await muatBot(); gambarBot(); toast('Kunci dicabut.'); } catch (e) { toast(e.message); } }
+});
+Object.assign(FORM, {
+  async 'bot-ilmu'(f, btn) {
+    const t = f.elements.topik.value.trim(), i = f.elements.isi.value.trim();
+    if (t.length < 2) return salah(f, 'Isi topik.'); if (i.length < 2) return salah(f, 'Isi jawabannya.');
+    if (/…/.test(i)) return salah(f, 'Masih ada titik-titik (…) di templat. Lengkapi dulu datanya.');
+    sibuk(btn, true, 'Menyimpan…'); await api.botSimpanPengetahuan(S.bot.edit.id || null, t, i, f.elements.aktif.checked);
+    S.bot.edit = null; await muatBot(); gambarBot(); toast('Topik tersimpan. Bot langsung memakainya.');
+    if (S.bot.ext && S.bot.ext.tersambung) kirimKeExt({ kataKunci: kataKunciBot() });
+  },
+  async 'bot-setel'(f, btn) {
+    const v = (n) => f.elements[n].value.trim();
+    const d = { nama_bot: v('nama_bot'), tanda_tangan: v('tanda_tangan'), jam_mulai: v('jam_mulai'), jam_selesai: v('jam_selesai'), pesan_teruskan: v('pesan_teruskan'), hanya_anggota: f.elements.hanya_anggota.checked };
+    sibuk(btn, true, 'Menyimpan…'); await api.botSimpanSetelan(d); await muatBot(); gambarBot(); toast('Setelan bot tersimpan.');
+    if (S.bot.ext && S.bot.ext.tersambung) kirimKeExt({ setelan: S.bot.data.setelan });
+  }
 });
 
 /* =====================================================================

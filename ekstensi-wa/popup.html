@@ -11,7 +11,7 @@ ul{list-style:none;margin:0;padding:0;max-height:180px;overflow:auto;font-size:1
 li{padding:6px 10px;border-bottom:1px solid #EEF2F0;display:flex;justify-content:space-between;gap:8px}li:last-child{border:0}.ok{color:#1D6B3F}.gagal{color:#A3271C}
 button,a.btn{font:inherit;font-weight:700;font-size:13px;border:0;border-radius:999px;padding:9px 14px;cursor:pointer;text-align:center;text-decoration:none}
 .utama{background:#0F5C4D;color:#fff}.bahaya{background:#FBE4E1;color:#A3271C}.ghost{background:#E8F5F0;color:#0F5C4D}
-.baris{display:flex;gap:8px}.baris>*{flex:1}
+.baris{display:flex;gap:8px}.bot{background:#fff;border:1px solid #E1E7E4;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px}.on{background:#0F5C4D;color:#fff}.baris>*{flex:1}
 </style></head>
 <body><header><img src="ikon48.png" alt=""><div><b>SSO WA Pengirim</b><span>Pengingat SSO lewat WhatsApp Web</span></div></header>
 <main>
@@ -19,7 +19,10 @@ button,a.btn{font:inherit;font-weight:700;font-size:13px;border:0;border-radius:
   <div class="prog"><i id="bar"></i></div>
   <ul id="daftar" hidden></ul>
   <div class="baris"><button class="bahaya" id="stop" hidden>Hentikan</button><a class="btn ghost" id="wa" href="https://web.whatsapp.com/" target="_blank">Buka WhatsApp Web</a></div>
+  <section class="bot"><div class="baris" style="align-items:center"><b style="flex:2">🤖 Bot balas otomatis</b><button id="botTgl" class="ghost">…</button></div>
+    <div class="muted" id="botStatus">Memuat…</div><ul id="botLog" hidden></ul></section>
   <a class="btn utama" href="https://wira564.github.io/sso-health360/#petugas" target="_blank">Buka web petugas</a>
-  <p class="muted">Cara pakai: login WhatsApp Web di Chrome ini → web petugas › Pengumuman &amp; WA › 💬 Ingatkan via WA › “Otomatis via WhatsApp Web”. Jangan tutup tab WhatsApp Web selama mengirim.</p>
+  <p class="muted">Bot: sambungkan sekali dari web petugas › Pengumuman &amp; WA › 🤖 Bot. Bot hanya membalas chat pribadi anggota terdaftar tentang urusan SSO, dan berhenti sementara saat kamu sedang memakai WhatsApp Web.</p>
+  <p class="muted">Kirim massal: login WhatsApp Web di Chrome ini → web petugas › Pengumuman &amp; WA › 💬 Ingatkan via WA › “Otomatis via WhatsApp Web”. Jangan tutup tab WhatsApp Web selama mengirim.</p>
 </main>
 <script src="popup.js"></script></body></html>
