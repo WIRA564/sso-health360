@@ -2524,9 +2524,9 @@ function htmlWa() {
       <div class="row wrapx" style="gap:6px;margin-top:6px">${['{nama}', '{judul}', '{tanggal}', '{jam}', '{lokasi}', '{maps}', '{link}'].map((k) => `<button type="button" class="chip mini" data-act="wa-sisip" data-id="${k}">${k}</button>`).join('')}</div></div>
     <div id="waPv">${pratinjauWa()}</div>
     <div class="wastat" id="waStat">${w.gateway === null ? 'Memeriksa WA otomatis…' : w.gateway && w.gateway.tersambung ? `🟢 WA otomatis tersambung (+${esc(w.gateway.nomor || '')})${w.gateway.kuota != null ? ' · kuota ' + esc(w.gateway.kuota) : ''}` : w.gateway && w.gateway.status === 'ok' ? '🔴 Perangkat WA di Fonnte terputus. Buka fonnte.com lalu scan ulang QR.' : '⚪ WA otomatis belum diaktifkan. Gunakan “Kirim satu-satu” (gratis), atau aktifkan Fonnte (lihat README).'}</div>
-    <div class="row wrapx" style="gap:8px">${EXT ? `<button class="btn" data-act="wa-ekstensi">🧩 Otomatis via WhatsApp Web (${penerimaWa().filter((p) => p.no_wa).length})</button>` : ''}<button class="btn ${EXT ? 'ghost' : ''}" data-act="wa-manual">📲 Kirim satu-satu (${penerimaWa().filter((p) => p.no_wa).length})</button>${w.gateway && w.gateway.tersambung ? '<button class="btn ghost" data-act="wa-otomatis">🤖 Otomatis via Fonnte</button>' : ''}</div>
-    ${EXT ? '' : '<button type="button" class="linkbtn small" data-act="wa-pasang" style="align-self:flex-start">🧩 Ingin kirim otomatis gratis dengan nama masing-masing? Pasang ekstensi Chrome “SSO WA Pengirim” →</button>'}
-    <p class="tiny muted">${EXT ? 'Otomatis: dikirim dari WhatsApp Web-mu satu per satu dengan jeda acak 10–25 detik (aman). ' : ''}Satu-satu: WhatsApp-mu terbuka dengan pesan siap kirim, tinggal tekan Kirim lalu kembali ke sini.</p>`;
+    <div class="row wrapx" style="gap:8px">${EXT ? `<button class="btn" data-act="wa-ekstensi">${AGEN_HP() ? '🤖 Kirim otomatis dari HP ini' : '🧩 Otomatis via WhatsApp Web'} (${penerimaWa().filter((p) => p.no_wa).length})</button>` : ''}<button class="btn ${EXT ? 'ghost' : ''}" data-act="wa-manual">📲 Kirim satu-satu (${penerimaWa().filter((p) => p.no_wa).length})</button>${w.gateway && w.gateway.tersambung ? '<button class="btn ghost" data-act="wa-otomatis">🤖 Otomatis via Fonnte</button>' : ''}</div>
+    ${EXT ? '' : '<button type="button" class="linkbtn small" data-act="wa-pasang" style="align-self:flex-start">🧩 Ingin kirim otomatis gratis dengan nama masing-masing? Pasang ekstensi Chrome atau aplikasi Android “SSO WA Agen” →</button>'}
+    <p class="tiny muted">${EXT ? (AGEN_HP() ? 'Otomatis: dikirim dari WhatsApp di HP ini satu per satu, jeda acak 10–25 detik. Biarkan layar menyala & jangan sentuh HP selama mengirim. ' : 'Otomatis: dikirim dari WhatsApp Web-mu satu per satu dengan jeda acak 10–25 detik (aman). ') : ''}Satu-satu: WhatsApp-mu terbuka dengan pesan siap kirim, tinggal tekan Kirim lalu kembali ke sini.</p>`;
 }
 function htmlAntreWa() {
   const w = S.wa, a = w.antre, n = a.list.length;
@@ -2692,6 +2692,8 @@ function kartuWaProfil(d) {
 let EXT = document.documentElement.dataset.ssoWa || null;
 S.ext = null; // { total, i, hasil[], berjalan, pesan, sukses }
 const URL_EKSTENSI = new URL('unduh/sso-wa-pengirim.zip', location.href.split('#')[0]).href;
+const URL_APK = 'https://github.com/wira564/sso-health360/releases/download/agen-latest/sso-wa-agen.apk';
+const AGEN_HP = () => String(EXT || '').startsWith('android');
 window.addEventListener('message', (e) => {
   if (e.source !== window || e.origin !== location.origin || !e.data || !e.data.dariEkstensi) return;
   const d = e.data;
@@ -2708,11 +2710,11 @@ window.addEventListener('message', (e) => {
 function htmlExt() {
   const x = S.ext, pct = x.total ? Math.round((x.i / x.total) * 100) : 0, gagal = x.hasil.filter((h) => !h.ok);
   const sisaMenit = x.berjalan ? Math.max(1, Math.ceil(((x.total - x.i) * 30) / 60)) : 0;
-  return `<div class="row between"><h2>🧩 Kirim otomatis via WhatsApp Web</h2>${x.berjalan ? '' : '<button class="iconbtn" data-act="tutup" aria-label="Tutup">✕</button>'}</div>
+  return `<div class="row between"><h2>${AGEN_HP() ? '🤖 Kirim otomatis dari HP' : '🧩 Kirim otomatis via WhatsApp Web'}</h2>${x.berjalan ? '' : '<button class="iconbtn" data-act="tutup" aria-label="Tutup">✕</button>'}</div>
     <div class="prog"><i style="width:${pct}%"></i></div>
     <p class="small">${x.berjalan ? `<b>Mengirim ${x.i}/${x.total}</b>${x.sedang ? ' · sedang: ' + esc(x.sedang) : ''} · perkiraan ±${sisaMenit} menit lagi` : `<b>${x.sukses || 0} dari ${x.total} pesan terkirim</b>${gagal.length ? ' · ' + gagal.length + ' gagal' : ' 🎉'}`}</p>
     <div class="walist">${x.hasil.slice().reverse().map((h) => `<div class="warow"><span>${esc(h.nama)}</span><span class="tiny" style="color:${h.ok ? 'var(--ok)' : 'var(--bad)'}">${h.ok ? '✓ terkirim' : '✕ ' + esc(h.alasan)}</span></div>`).join('') || '<p class="small muted" style="padding:10px">Menyiapkan tab WhatsApp Web…</p>'}</div>
-    ${x.berjalan ? '<p class="tiny muted">Jangan tutup tab WhatsApp Web. Kamu boleh menutup jendela ini atau membuka tab lain; progres juga terlihat di ikon ekstensi.</p><button class="btn danger" data-act="wa-ext-stop">Hentikan pengiriman</button>' : `<div class="row wrapx" style="gap:8px">${gagal.length ? '<button class="btn sm ghost" data-act="wa-ext-ulang">Kirim ulang yang gagal</button>' : ''}<button class="btn sm" data-act="tutup">Selesai</button></div>`}`;
+    ${x.berjalan ? '<p class="tiny muted">' + (AGEN_HP() ? 'WhatsApp akan terbuka & tertutup sendiri. Biarkan layar menyala dan jangan sentuh HP; progres juga terlihat di tab 🤖 Agen WA.' : 'Jangan tutup tab WhatsApp Web. Kamu boleh menutup jendela ini atau membuka tab lain; progres juga terlihat di ikon ekstensi.') + '</p><button class="btn danger" data-act="wa-ext-stop">Hentikan pengiriman</button>' : `<div class="row wrapx" style="gap:8px">${gagal.length ? '<button class="btn sm ghost" data-act="wa-ext-ulang">Kirim ulang yang gagal</button>' : ''}<button class="btn sm" data-act="tutup">Selesai</button></div>`}`;
 }
 function htmlPasangExt() {
   return `<div class="row between"><h2>🧩 Pasang “SSO WA Pengirim”</h2><button class="iconbtn" data-act="tutup" aria-label="Tutup">✕</button></div>
@@ -2726,6 +2728,9 @@ function htmlPasangExt() {
       <li>Muat ulang halaman petugas ini. Tombol “Otomatis via WhatsApp Web” akan muncul.</li>
     </ol>
     <p class="tiny muted">Tips aman: kirim hanya ke anggota sendiri, maksimal ±250 pesan per hari (ekstensi membatasi otomatis), dan sebaiknya anggota sudah menyimpan nomormu. Ini cara tidak resmi; nomor yang dipakai berlebihan bisa dibatasi WhatsApp.</p>
+    <div style="border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px"><b>📱 Atau tanpa laptop: aplikasi Android “SSO WA Agen”</b>
+      <p class="small">Satu aplikasi berisi web SSO, <b>kirim massal</b> dari WhatsApp di HP-mu, dan <b>bot balas otomatis</b> 24 jam.</p>
+      <ol class="small" style="padding-left:18px;margin:0;display:flex;flex-direction:column;gap:4px"><li><a class="btn sm" href="${esc(URL_APK)}">⬇ Unduh aplikasi (.apk)</a></li><li>Buka file-nya, izinkan “pasang dari sumber ini”, lalu Pasang.</li><li>Buka aplikasi › tab <b>🤖 Agen WA</b> › ikuti 3 izin yang diminta.</li><li>Masuk sebagai petugas di tab <b>🛠 Petugas</b>, lalu kirim seperti biasa.</li></ol></div>
     <button class="btn ghost" data-act="wa-kembali-edit">← Kembali ke pesan</button>`;
 }
 function mulaiExt(list, pid) {
@@ -2800,10 +2805,10 @@ function htmlBot() {
       <div id="err" class="err" role="alert" hidden></div><button class="btn sm" type="submit" style="align-self:flex-start">Simpan setelan</button></form>
     <div style="border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:8px">
       <b>Sambungkan ke ekstensi</b>
-      <p class="small">${d.kunci_aktif ? '🟢 Kunci bot aktif' + (d.kunci_dipakai ? ' · terakhir dipakai ' + esc(new Date(d.kunci_dipakai).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : ' · belum pernah dipakai') : '⚪ Belum ada kunci bot.'} · Ekstensi: ${EXT ? '🟢 terpasang (v' + esc(EXT) + ')' : '🔴 belum terpasang di Chrome ini'}${b.ext ? ' · Bot ' + (b.ext.aktif ? '<b>AKTIF</b>' : 'nonaktif') + ' (' + esc(b.ext.anggota || 0) + ' anggota dikenali)' : ''}</p>
+      <p class="small">${d.kunci_aktif ? '🟢 Kunci bot aktif' + (d.kunci_dipakai ? ' · terakhir dipakai ' + esc(new Date(d.kunci_dipakai).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : ' · belum pernah dipakai') : '⚪ Belum ada kunci bot.'} · ${AGEN_HP() ? 'Aplikasi Android: 🟢 terpasang' : 'Ekstensi: ' + (EXT ? '🟢 terpasang (v' + esc(EXT) + ')' : '🔴 belum terpasang di Chrome ini')}${b.ext ? ' · Bot ' + (b.ext.aktif ? '<b>AKTIF</b>' : 'nonaktif') + ' (' + esc(b.ext.anggota || 0) + ' anggota dikenali)' : ''}</p>
       ${EXT ? `<div class="row wrapx" style="gap:8px"><button class="btn sm" data-act="bot-sambung">🔌 ${d.kunci_aktif ? 'Sambungkan ulang & aktifkan' : 'Sambungkan & aktifkan bot'}</button>${b.ext && b.ext.tersambung ? `<button class="btn sm ghost" data-act="bot-perbarui">🔄 Perbarui data anggota</button><button class="btn sm ghost" data-act="bot-onoff">${b.ext.aktif ? '⏸ Matikan bot' : '▶ Nyalakan bot'}</button>` : ''}${d.kunci_aktif ? '<button class="btn sm danger" data-act="bot-cabut">Cabut kunci</button>' : ''}</div>`
-        : `<p class="small muted">Pasang dulu ekstensi “SSO WA Pengirim” di Chrome laptop yang membuka WhatsApp Web (lihat Pesan WA › Pasang ekstensi), lalu buka halaman ini di Chrome yang sama.</p>`}
-      <p class="tiny muted">Cara kerja: biarkan Chrome & tab WhatsApp Web terbuka di laptop. Bot memeriksa chat belum dibaca tiap 10 detik, hanya membuka chat pribadi anggota yang pratinjaunya berhubungan dengan SSO, lalu menjawab dari data di atas. Bot berhenti sementara bila kamu sedang memakai WhatsApp Web atau baru membalas chat itu (≤30 menit). Isi pertanyaan dikirim ke server SSO & penyedia AI untuk diproses; riwayat disimpan 60 hari.</p>
+        : `<p class="small muted">Pakai salah satu: <b>aplikasi Android “SSO WA Agen”</b> (tanpa laptop, bot jalan 24 jam dari HP) <a class="btn sm" href="${esc(URL_APK)}">⬇ Unduh .apk</a>, atau ekstensi Chrome “SSO WA Pengirim” di laptop yang membuka WhatsApp Web. Lalu buka halaman ini dari aplikasi/Chrome tersebut.</p>`}
+      <p class="tiny muted">${AGEN_HP() ? 'Cara kerja (HP): bot membaca notifikasi WhatsApp yang masuk dan membalas lewat tombol Balas di notifikasi, hanya untuk chat pribadi anggota tentang urusan SSO. Chat yang sedang kamu buka atau dibisukan tidak memicu bot. ' : ''}Ekstensi laptop: biarkan Chrome & tab WhatsApp Web terbuka di laptop. Bot memeriksa chat belum dibaca tiap 10 detik, hanya membuka chat pribadi anggota yang pratinjaunya berhubungan dengan SSO, lalu menjawab dari data di atas. Bot berhenti sementara bila kamu sedang memakai WhatsApp Web atau baru membalas chat itu (≤30 menit). Isi pertanyaan dikirim ke server SSO & penyedia AI untuk diproses; riwayat disimpan 60 hari.</p>
     </div>`;
   }
   return `<div class="row between"><div><h2>🤖 Bot balas otomatis WhatsApp</h2><p class="small muted">Menjawab pertanyaan anggota dari data SSO · pertanyaan di luar data diteruskan ke kamu</p></div><button class="iconbtn" data-act="tutup" aria-label="Tutup">✕</button></div>

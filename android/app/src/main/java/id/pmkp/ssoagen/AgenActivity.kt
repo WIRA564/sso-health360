@@ -69,9 +69,9 @@ class AgenActivity : Activity() {
         k1.addView(teks((if (notif) "✅" else "⬜") + " Akses notifikasi: untuk bot membaca & membalas pesan"))
         if (!notif) k1.addView(tombol("Buka izin notifikasi") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) })
         k1.addView(teks((if (akses) "✅" else "⬜") + " Aksesibilitas: untuk menekan Kirim saat kirim massal"))
-        if (!akses) {
-            k1.addView(tombol("Buka pengaturan Aksesibilitas") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
-            k1.addView(teks("Kalau tombolnya abu-abu (\"pengaturan terbatas\"): buka Info aplikasi SSO WA Agen › titik tiga ⋮ › Izinkan setelan terbatas, lalu coba lagi.", 12f, warna = "#7A4A00"))
+        if (!akses) k1.addView(tombol("Buka pengaturan Aksesibilitas") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
+        if (!akses || !notif) {
+            k1.addView(teks("Kalau izinnya tidak bisa dinyalakan / abu-abu (\"setelan terbatas\"): buka Info aplikasi SSO WA Agen › titik tiga ⋮ di kanan atas › Izinkan setelan terbatas, lalu coba lagi.", 12f, warna = "#7A4A00"))
             k1.addView(tombol("Buka Info aplikasi", false) { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) })
         }
         k1.addView(teks((if (baterai) "✅" else "⬜") + " Tidak dibatasi penghemat baterai (agar bot tetap jalan)"))

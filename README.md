@@ -59,6 +59,10 @@ Buat file baru di `supabase/migrations/` dengan nama `TAHUNBULANTANGGALJAMMENIT0
 - Peserta: **slide otomatis** di Beranda, halaman **Galeri** per SSO, tampilan besar dengan **unduh file asli** dan **unduh semua (ZIP)**. Link file berlaku 1 jam (Edge Function `galeri`).
 - Kuota paket gratis Supabase: penyimpanan 1 GB total. Pantau di Supabase → Storage.
 
+## Aplikasi Android "SSO WA Agen" (folder `android/`)
+
+Satu aplikasi (tanpa laptop): web SSO peserta & petugas di dalam aplikasi, **kirim massal** dari WhatsApp di HP (layanan Aksesibilitas menekan tombol Kirim, jeda acak 10–25 detik, maks 250/hari, deteksi nomor tidak terdaftar), dan **bot balas otomatis 24 jam** (membaca notifikasi WhatsApp dan membalas lewat tombol Balas, memakai server `bot-wa`). APK dibangun otomatis oleh GitHub Actions (`.github/workflows/android.yml`) dan dirilis di Releases › `agen-latest` › `sso-wa-agen.apk`. Kunci tanda tangan disimpan di cache build; untuk kunci permanen isi secret `SSO_KEYSTORE_B64` + `SSO_KEY_PASS`.
+
 ## Pemberitahuan & pengingat WhatsApp
 
 - **Pemberitahuan (peserta)**: pengumuman dari panitia muncul sebagai **pop-up setelah login**, lalu tetap tersimpan di menu Pemberitahuan (ikon lonceng di Beranda, ada angka belum dibaca). Isinya: tanggal & jam, hitung mundur (H-3, Besok, Hari ini), lokasi + tombol Google Maps, simpan ke kalender (.ics dengan pengingat H-1 & 2 jam), daftar barang bawaan yang bisa dicentang, peringatan, info lain, narahubung, dan foto tempat.
