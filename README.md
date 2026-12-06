@@ -52,6 +52,13 @@ Buat file baru di `supabase/migrations/` dengan nama `TAHUNBULANTANGGALJAMMENIT0
 - **Ganti PIN mandiri**: peserta mengganti PIN di menu Profil (wajib PIN lama; tolak PIN lemah; perangkat lain otomatis keluar). Beranda menampilkan pengingat selama peserta masih memakai PIN dari petugas. Dashboard petugas memeriksa perubahan tiap 30 detik, memperbarui PIN yang tampil, dan memberi label "diganti peserta".
 - **Tambah banyak sekaligus**: tempel daftar `Nama ; L/P ; Bidang` (atau 3 kolom dari Excel).
 
+## Absen cepat & dokumentasi
+
+- **Absen cepat** (tab Absensi → ⚡): centang semua / kosongkan / cari, lalu simpan. Dicentang = Hadir; Hadir yang dilepas → Alpa otomatis; Sakit/Izin tetap.
+- **Dokumentasi** (tab Dokumentasi): unggah foto/video **asli** (maks 50 MB per file; JPG, PNG, WebP, MP4, MOV, WebM) per SSO + keterangan. Disimpan di bucket privat `dokumentasi`; pratinjau kecil dibuat otomatis untuk slide.
+- Peserta: **slide otomatis** di Beranda, halaman **Galeri** per SSO, tampilan besar dengan **unduh file asli** dan **unduh semua (ZIP)**. Link file berlaku 1 jam (Edge Function `galeri`).
+- Kuota paket gratis Supabase: penyimpanan 1 GB total. Pantau di Supabase → Storage.
+
 ## Vote jadwal & ulasan
 
 - Tab **Vote & Ulasan** (petugas): buka vote untuk bulan tertentu → peserta memilih **minggu ke-1..4** + komentar lewat **tombol melayang** di Beranda. Jumlah suara terlihat peserta; komentar hanya petugas. Dari minggu pemenang, tekan **Buat kegiatan** (tanggal otomatis disarankan hari Sabtu di minggu itu).
