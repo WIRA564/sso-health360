@@ -18,7 +18,7 @@
 :root{color-scheme:light dark;
  --bg:light-dark(#F3F6F4,#0E1513);--card:light-dark(#FFFFFF,#18211E);--soft:light-dark(#EEF2F0,#212B28);
  --ink:light-dark(#17211E,#E8EFEC);--muted:light-dark(#4A5753,#A9B6B1);--line:light-dark(#DCE4E0,#2C3834);
- --teal:#0F5C4D;--teal-ink:light-dark(#0F5C4D,#6FD1B4);--orange:#F08A4B;--orange-ink:light-dark(#A4470F,#F4A877);
+ --izin:light-dark(#2F5FB3,#9DB8F0);--izin-bg:light-dark(#EAF0FB,#1B2540);--teal:#0F5C4D;--teal-ink:light-dark(#0F5C4D,#6FD1B4);--orange:#F08A4B;--orange-ink:light-dark(#A4470F,#F4A877);
  --warm:light-dark(#FFF4EA,#2B2119);--ok:light-dark(#1D6B3F,#7FD3A2);--ok-bg:light-dark(#E3F4EA,#173826);
  --warn:light-dark(#7A4A00,#F2C46B);--warn-bg:light-dark(#FDF0D5,#3A2D12);--warn-line:light-dark(#F1C98A,#7A5A1C);
  --bad:light-dark(#A3271C,#F29A90);--bad-bg:light-dark(#FBE4E1,#401A16)}
@@ -108,6 +108,29 @@ input[type=checkbox],input[type=radio]{width:22px;height:22px;accent-color:var(-
 .pdfic{width:40px;height:40px;flex:none;border-radius:12px;background:var(--warm);color:var(--orange-ink);display:flex;align-items:center;justify-content:center}
 label.btn{cursor:pointer}
 @keyframes pop{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
+.t-izin{background:var(--izin-bg);color:var(--izin)}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.grid4 .stat b{font-size:24px}
+.stgrp{display:inline-flex;gap:4px}
+.stb{appearance:none;font:inherit;font-weight:800;font-size:13px;width:36px;height:36px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--muted);cursor:pointer;transition:transform .12s,background .2s,color .2s,border-color .2s}
+.stb:hover:not(:disabled){transform:translateY(-1px);border-color:var(--teal-ink)}.stb:active:not(:disabled){transform:scale(.92)}.stb:disabled{cursor:default}
+.stb:focus-visible{outline:3px solid var(--orange);outline-offset:1px}
+.stb.s-H[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff}.stb.s-S[aria-pressed=true]{background:#C9861C;border-color:#C9861C;color:#fff}
+.stb.s-I[aria-pressed=true]{background:#2F5FB3;border-color:#2F5FB3;color:#fff}.stb.s-A[aria-pressed=true]{background:var(--bad);border-color:var(--bad);color:#fff}
+input.ket{min-height:38px;font-size:14px;padding:6px 10px}
+table.absen td{vertical-align:middle}
+.kegl{display:flex;flex-direction:column;gap:6px;max-height:280px;overflow:auto}
+.kegb{appearance:none;font:inherit;text-align:start;display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;transition:border-color .2s,background .2s}
+.kegb[aria-pressed=true]{border-color:var(--teal-ink);background:var(--ok-bg)}.kegb:focus-visible{outline:3px solid var(--orange)}
+.iconbtn.mini{width:30px;height:30px;min-height:30px;vertical-align:middle}
+.pinv{letter-spacing:1px;font-weight:800;color:var(--teal-ink)}
+.hbar.mini{grid-template-columns:minmax(60px,1fr) 3em;font-size:12px}
+.daftar{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.orang{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;font-size:14px}
+.orang:nth-child(odd){background:var(--soft)}.orang.saya{box-shadow:inset 0 0 0 2px var(--teal-ink)}
+.cincin{--p:0;width:64px;height:64px;border-radius:50%;flex:none;background:conic-gradient(var(--ok) calc(var(--p)*1%),var(--soft) 0);display:grid;place-items:center;animation:pop .5s cubic-bezier(.2,.8,.2,1)}
+.cincin span{width:48px;height:48px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-weight:800;font-size:14px}
+.bnav div{grid-template-columns:repeat(5,minmax(0,1fr))!important}
+@media(max-width:600px){.grid4 .stat b{font-size:20px}.stack.absen td{padding-inline-start:6.5em}.stack.absen td::before{width:6em;margin-inline-start:-6.5em}}
 .alert{border-radius:18px;padding:16px;background:var(--bad-bg);color:var(--bad);display:flex;gap:12px;align-items:flex-start;font-size:13.5px;line-height:1.5}
 .warmcard{background:var(--warm);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:10px}
 .warmcard .k{font-size:12px;font-weight:700;letter-spacing:.4px;color:var(--orange-ink)}

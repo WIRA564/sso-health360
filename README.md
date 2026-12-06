@@ -42,6 +42,14 @@ Buat file baru di `supabase/migrations/` dengan nama `TAHUNBULANTANGGALJAMMENIT0
 - Mengaktifkan email: Supabase → Edge Functions → **Secrets**, isi `BREVO_API_KEY` dan `EMAIL_PENGIRIM` (email pengirim yang sudah diverifikasi di Brevo). Tanpa itu, unduh PDF tetap berjalan.
 - Riwayat kiriman: Table Editor → `log_email`.
 
+## Absensi & PIN
+
+- Tab **Absensi** (petugas): buat kegiatan per tanggal, tandai **H** hadir / **S** sakit / **I** izin / **A** alpa, isi keterangan. Tanpa catatan = **Alpa otomatis**. Peserta yang diskrining pada tanggal kegiatan otomatis **Hadir**.
+- **Rekap anggota**: jumlah hadir/sakit/izin/alpa per orang, diurutkan dari yang paling sering alpa, plus tombol salin pesan pengingat.
+- Peserta melihat menu **Kehadiran**: rekap pribadi + daftar hadir/tidak hadir semua anggota beserta keterangan (transparan; hasil kesehatan tetap privat).
+- **Tampilkan PIN** di tab Peserta: salinan PIN disimpan terenkripsi (kunci di Supabase Vault), tersembunyi lagi otomatis setelah 2 menit, dan setiap pembukaan tercatat di `log_audit`. Peserta lama yang dibuat sebelum fitur ini perlu **Atur ulang PIN** sekali agar PIN-nya bisa ditampilkan.
+- **Tambah banyak sekaligus**: tempel daftar `Nama ; L/P ; Bidang` (atau 3 kolom dari Excel).
+
 ## Mendaftarkan admin pertama
 
 1. Supabase → **Authentication → Users → Add user** (isi email & kata sandi sendiri, centang *Auto Confirm*).
