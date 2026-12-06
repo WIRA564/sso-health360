@@ -1,0 +1,782 @@
+'use strict';
+{
+/* =====================================================================
+   SSO Health360 — aplikasi peserta & petugas
+   Semua nilai dari database ditampilkan lewat esc()/textContent
+   (anti-XSS). Data dan hak akses dijaga oleh fungsi di database.
+   ===================================================================== */
+const CFG = Object.assign({ supabaseUrl: '', supabaseAnonKey: '', pedomanIMT: 'asia', menitIdleLogout: 15 }, window.SSO_CONFIG || {});
+const DEMO = !(CFG.supabaseUrl && CFG.supabaseAnonKey && window.supabase && window.supabase.createClient);
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const app = $('#app');
+
+/* ---------- utilitas ---------- */
+const pad = (n) => String(n).padStart(2, '0');
+const isoLokal = (d = new Date()) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const keTanggal = (iso) => { const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d); };
+const fmtTgl = (iso, opt = { day: 'numeric', month: 'short', year: 'numeric' }) => iso ? keTanggal(iso).toLocaleDateString('id-ID', opt) : '–';
+const angka = (v, d = 0) => (v === null || v === undefined || v === '' || isNaN(v)) ? '–' : Number(v).toFixed(d).replace('.', ',');
+const namaDepan = (n) => String(n || '').trim().split(/\s+/)[0] || 'Sahabat';
+const inisial = (n) => String(n || '').trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase();
+const store = {
+  get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { /* abaikan */ } }
+};
+let toastTimer;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.textContent = ''; }, 2600); }
+
+/* ---------- ikon ---------- */
+const LOGO = (s = 44, bob = true) => `<svg width="${s}" height="${s}" viewBox="0 0 64 64" role="img" aria-label="Logo SSO Health360"><rect width="64" height="64" rx="18" fill="#0F5C4D"/><path d="M14 40c0 10 8 16 18 16s18-6 18-16" fill="none" stroke="#F08A4B" stroke-width="5" stroke-linecap="round"/><path d="M32 22v26M19 29h26" stroke="#fff" stroke-width="6" stroke-linecap="round"/><g class="${bob ? 'bob' : ''}"><circle cx="32" cy="11.5" r="6.5" fill="#F08A4B"/><path d="M25.8 10.4c4 1.7 8.4 1.7 12.4 0M32 5v13" stroke="#0F5C4D" stroke-width="1.3" fill="none"/></g></svg>`;
+const I = {
+  arrow: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  left: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
+  right: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+  chev: '<svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+  eye: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  heart: (on) => `<svg class="${on ? 'pop' : ''}" width="18" height="18" viewBox="0 0 24 24" fill="${on ? '#F08A4B' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg>`,
+  share: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"/></svg>',
+  ok: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="draw" d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  tick: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  stop: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>',
+  warn: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg>',
+  lock: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex:none"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  home: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+  trend: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18M6 16l4-5 4 3 5-7"/></svg>',
+  book: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5"/></svg>',
+  out: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10"/></svg>'
+};
+
+/* =====================================================================
+   LAPISAN DATA: Supabase (asli) atau Demo (data contoh di memori)
+   ===================================================================== */
+function supaApi() {
+  let storage; try { storage = window.sessionStorage; storage.getItem('x'); } catch (e) { storage = undefined; }
+  const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, storage } });
+  const rpc = async (fn, args = {}) => {
+    const { data, error } = await sb.rpc(fn, args);
+    if (error) {
+      let pesan = 'Gagal terhubung ke server. Periksa internet lalu coba lagi.';
+      if (error.code === 'P0001') pesan = error.message;
+      else if (error.code === '42501') pesan = 'Akses ditolak untuk akun ini.';
+      else if (error.code === '23514' || error.code === '22P02' || error.code === '23502') pesan = 'Ada isian di luar rentang wajar atau belum lengkap. Periksa kembali.';
+      throw new Error(pesan);
+    }
+    return data;
+  };
+  return {
+    demo: false,
+    pesertaLogin: (kode, pin) => rpc('peserta_login', { p_kode: kode, p_pin: pin }),
+    pesertaData: (t) => rpc('peserta_data', { p_token: t }),
+    pesertaSimpanKuesioner: (t, d) => rpc('peserta_simpan_kuesioner', { p_token: t, p_data: d }),
+    pesertaLogout: (t) => rpc('peserta_logout', { p_token: t }).catch(() => {}),
+    ayat: () => rpc('ayat_aktif'),
+    async adminLogin(email, pw) {
+      const { error } = await sb.auth.signInWithPassword({ email, password: pw });
+      if (error) return { ok: false, pesan: 'Email atau kata sandi salah.' };
+      const prof = await rpc('admin_profil');
+      if (!prof) { await sb.auth.signOut(); return { ok: false, pesan: 'Akun ini belum terdaftar sebagai petugas.' }; }
+      return Object.assign({ ok: true }, prof);
+    },
+    async adminSesi() { const { data } = await sb.auth.getSession(); if (!data || !data.session) return null; try { return await rpc('admin_profil'); } catch (e) { return null; } },
+    adminLogout: () => sb.auth.signOut(),
+    daftarPeserta: (c) => rpc('admin_daftar_peserta', { p_cari: c || '' }),
+    tambahPeserta: (n, jk, s) => rpc('admin_tambah_peserta', { p_nama: n, p_jk: jk, p_setuju: s }),
+    resetPin: (id) => rpc('admin_reset_pin', { p_peserta: id }),
+    hapusPeserta: (id) => rpc('admin_hapus_peserta', { p_peserta: id }),
+    simpanSkrining: (id, d) => rpc('admin_simpan_skrining', { p_peserta: id, p_data: d }),
+    riwayat: (id) => rpc('admin_riwayat', { p_peserta: id }),
+    statistik: (b) => rpc('admin_statistik', { p_batas_imt: b }),
+    daftarAyat: () => rpc('admin_daftar_ayat'),
+    tambahAyat: (t, r) => rpc('admin_tambah_ayat', { p_teks: t, p_referensi: r }),
+    hapusAyat: (id) => rpc('admin_hapus_ayat', { p_id: id })
+  };
+}
+
+function demoApi() {
+  const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+  const uid = () => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
+  const acakKode = () => { const a = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; let s = 'SSO-'; for (let i = 0; i < 5; i++) s += a[Math.floor(Math.random() * a.length)]; return s; };
+  const acakPin = () => String(Math.floor(Math.random() * 1e6)).padStart(6, '0');
+  const tgl = (blnLalu) => { const d = new Date(); d.setDate(Math.min(d.getDate(), 28)); d.setMonth(d.getMonth() - blnLalu); return isoLokal(d); };
+  const db = {
+    peserta: [
+      { id: 'p1', kode: 'SSO-DEMO1', nama_lengkap: 'Dimas Saputra', jenis_kelamin: 'L', pin: '123456', gagal: 0, kunci: 0 },
+      { id: 'p2', kode: 'SSO-7KQ2M', nama_lengkap: 'Yohana Simanjuntak', jenis_kelamin: 'P', pin: '654321', gagal: 0, kunci: 0 }
+    ],
+    skrining: [], kuesioner: { p1: { tidur_jam: 5, olahraga_hari: 1, minuman_manis: 2, merokok_vape: false, duduk_jam: 9 } }, sesi: {},
+    ayat: [
+      { id: 1, teks: 'Hati yang gembira adalah obat yang manjur, tetapi semangat yang patah mengeringkan tulang.', referensi: 'Amsal 17:22', aktif: true },
+      { id: 2, teks: 'Saudaraku yang kekasih, aku berdoa, semoga engkau baik-baik dan sehat-sehat saja dalam segala sesuatu, sama seperti jiwamu baik-baik saja.', referensi: '3 Yohanes 1:2', aktif: true },
+      { id: 3, teks: 'Apa pun juga yang kamu perbuat, perbuatlah dengan segenap hatimu seperti untuk Tuhan dan bukan untuk manusia.', referensi: 'Kolose 3:23', aktif: true },
+      { id: 4, teks: 'Aku bersyukur kepada-Mu oleh karena kejadianku dahsyat dan ajaib.', referensi: 'Mazmur 139:14a', aktif: true },
+      { id: 5, teks: 'Mereka berlari dan tidak menjadi lesu, mereka berjalan dan tidak menjadi lelah.', referensi: 'Yesaya 40:31b', aktif: true }
+    ]
+  };
+  [[3, 136, 86, 84, 65.8, 87], [2, 133, 84, 82, 65.2, 86], [1, 130, 83, 80, 64.6, 85], [0, 128, 82, 78, 64, 84]].forEach(([b, s, d, n, bb, lp], i) =>
+    db.skrining.push({ id: uid(), peserta_id: 'p1', tanggal: tgl(b), sistolik: s, diastolik: d, nadi: n, berat_kg: bb, tinggi_cm: 169, lingkar_pinggang_cm: lp, parq_ada_ya: false, status_olahraga: 'ringan', catatan_untuk_peserta: b === 0 ? 'Ukur ulang tensi di SSO bulan depan, ya. Semangat!' : null, dibuat: String(i) }));
+  db.skrining.push({ id: uid(), peserta_id: 'p2', tanggal: tgl(0), sistolik: 112, diastolik: 72, nadi: 72, berat_kg: 52, tinggi_cm: 158, lingkar_pinggang_cm: 70, parq_ada_ya: false, status_olahraga: 'boleh', catatan_untuk_peserta: null, dibuat: '9' });
+  let admin = null;
+  const wajib = (...peran) => { if (!admin || !peran.includes(admin.peran)) throw new Error('Akses ditolak untuk akun ini.'); };
+  const urut = (a, b) => (a.tanggal + a.dibuat).localeCompare(b.tanggal + b.dibuat);
+  const sesiId = (t) => { const s = db.sesi[t]; return s && s.exp > Date.now() ? s.id : null; };
+  const rentang = (v, lo, hi) => v === null || v === undefined || v === '' || (Number(v) >= lo && Number(v) <= hi);
+  return {
+    demo: true,
+    async pesertaLogin(kode, pin) {
+      await wait(600);
+      const p = db.peserta.find((x) => x.kode === String(kode || '').trim().toUpperCase());
+      if (!p || !/^\d{6}$/.test(pin || '')) return { ok: false, pesan: 'Kode atau PIN salah.' };
+      if (p.kunci > Date.now()) return { ok: false, pesan: 'Terlalu banyak percobaan. Coba lagi 15 menit lagi atau minta petugas membuka kunci.' };
+      if (p.pin !== pin) { p.gagal++; if (p.gagal >= 5) { p.kunci = Date.now() + 15 * 60000; p.gagal = 0; } return { ok: false, pesan: 'Kode atau PIN salah.' }; }
+      p.gagal = 0; p.kunci = 0;
+      const t = uid(); db.sesi[t] = { id: p.id, exp: Date.now() + 2 * 3600e3 };
+      return { ok: true, token: t, nama: p.nama_lengkap };
+    },
+    async pesertaData(t) {
+      await wait(300);
+      const id = sesiId(t); const p = id && db.peserta.find((x) => x.id === id);
+      if (!p) return { ok: false, pesan: 'Sesi berakhir. Silakan masuk lagi.' };
+      const sk = db.skrining.filter((x) => x.peserta_id === id).sort(urut).slice(-24).map((x) => Object.assign({}, x));
+      return { ok: true, nama: p.nama_lengkap, jk: p.jenis_kelamin, kode: p.kode, skrining: sk, kuesioner: db.kuesioner[id] ? Object.assign({}, db.kuesioner[id]) : null };
+    },
+    async pesertaSimpanKuesioner(t, d) { await wait(); const id = sesiId(t); if (!id) return { ok: false, pesan: 'Sesi berakhir.' }; db.kuesioner[id] = Object.assign({}, d); return { ok: true }; },
+    async pesertaLogout(t) { delete db.sesi[t]; },
+    async ayat() { return db.ayat.filter((a) => a.aktif).map((a) => ({ teks: a.teks, referensi: a.referensi })); },
+    async adminLogin() { await wait(500); admin = { nama: 'Petugas Demo', peran: 'admin' }; return Object.assign({ ok: true }, admin); },
+    async adminSesi() { return admin; },
+    async adminLogout() { admin = null; },
+    async daftarPeserta(c = '') {
+      wajib('admin', 'petugas'); await wait(200);
+      const q = String(c).toLowerCase();
+      return db.peserta.filter((p) => !q || p.nama_lengkap.toLowerCase().includes(q) || p.kode.toLowerCase().includes(q))
+        .sort((a, b) => a.nama_lengkap.localeCompare(b.nama_lengkap))
+        .map((p) => { const sk = db.skrining.filter((s) => s.peserta_id === p.id).sort(urut); return { id: p.id, kode: p.kode, nama_lengkap: p.nama_lengkap, jenis_kelamin: p.jenis_kelamin, jumlah_cek: sk.length, terakhir: sk.length ? sk[sk.length - 1].tanggal : null, terkunci: p.kunci > Date.now() }; });
+    },
+    async tambahPeserta(n, jk, setuju) {
+      wajib('admin', 'petugas'); await wait(400);
+      if (!setuju) throw new Error('Persetujuan peserta wajib dicentang.');
+      if (!['L', 'P'].includes(jk)) throw new Error('Jenis kelamin belum dipilih.');
+      const nama = String(n || '').trim(); if (nama.length < 2 || nama.length > 100) throw new Error('Nama lengkap 2–100 huruf.');
+      let kode; do { kode = acakKode(); } while (db.peserta.some((p) => p.kode === kode));
+      const p = { id: uid(), kode, nama_lengkap: nama, jenis_kelamin: jk, pin: acakPin(), gagal: 0, kunci: 0 };
+      db.peserta.push(p); return { id: p.id, kode: p.kode, pin: p.pin };
+    },
+    async resetPin(id) { wajib('admin', 'petugas'); await wait(300); const p = db.peserta.find((x) => x.id === id); if (!p) throw new Error('Peserta tidak ditemukan.'); p.pin = acakPin(); p.gagal = 0; p.kunci = 0; Object.keys(db.sesi).forEach((k) => { if (db.sesi[k].id === id) delete db.sesi[k]; }); return { pin: p.pin }; },
+    async hapusPeserta(id) { wajib('admin'); await wait(300); db.peserta = db.peserta.filter((p) => p.id !== id); db.skrining = db.skrining.filter((s) => s.peserta_id !== id); delete db.kuesioner[id]; },
+    async simpanSkrining(id, d) {
+      wajib('admin', 'petugas'); await wait(400);
+      const ok = rentang(d.sistolik, 60, 260) && rentang(d.diastolik, 30, 160) && d.sistolik && d.diastolik && rentang(d.nadi, 30, 220) && rentang(d.berat_kg, 20, 300) && rentang(d.tinggi_cm, 100, 230) && rentang(d.lingkar_pinggang_cm, 40, 200) && ['boleh', 'ringan', 'tunda'].includes(d.status_olahraga);
+      if (!ok) throw new Error('Ada isian di luar rentang wajar atau belum lengkap. Periksa kembali.');
+      db.skrining.push({ id: uid(), peserta_id: id, tanggal: d.tanggal || isoLokal(), sistolik: d.sistolik, diastolik: d.diastolik, nadi: d.nadi, berat_kg: d.berat_kg, tinggi_cm: d.tinggi_cm, lingkar_pinggang_cm: d.lingkar_pinggang_cm, parq_ada_ya: !!d.parq_ada_ya, status_olahraga: d.status_olahraga, catatan_untuk_peserta: d.catatan || null, dibuat: String(Date.now()) });
+      return { ok: true };
+    },
+    async riwayat(id) { wajib('admin', 'petugas'); await wait(200); return db.skrining.filter((s) => s.peserta_id === id).sort(urut).reverse().map((s) => Object.assign({}, s)); },
+    async statistik(batas) {
+      wajib('admin', 'petugas', 'pengurus'); await wait(250);
+      const bln = isoLokal().slice(0, 7); const last = {};
+      db.skrining.filter((s) => s.tanggal.slice(0, 7) === bln).sort(urut).forEach((s) => { last[s.peserta_id] = s; });
+      const t = Object.values(last); const c = (f) => t.filter(f).length;
+      const per = {}; db.skrining.forEach((s) => { const k = s.tanggal.slice(0, 7); (per[k] = per[k] || new Set()).add(s.peserta_id); });
+      return {
+        total_peserta: db.peserta.length, diskrining_bulan_ini: t.length,
+        td_normal: c((s) => s.sistolik < 120 && s.diastolik < 80),
+        td_sedikit_tinggi: c((s) => s.sistolik < 140 && s.diastolik < 90 && (s.sistolik >= 120 || s.diastolik >= 80)),
+        td_tinggi: c((s) => s.sistolik >= 140 || s.diastolik >= 90),
+        imt_lebih: c((s) => s.berat_kg && s.tinggi_cm && s.berat_kg / Math.pow(s.tinggi_cm / 100, 2) >= batas),
+        parq_ya: c((s) => s.parq_ada_ya), tunda: c((s) => s.status_olahraga === 'tunda'),
+        per_bulan: Object.keys(per).sort().slice(-12).map((k) => ({ bulan: k, peserta: per[k].size }))
+      };
+    },
+    async daftarAyat() { wajib('admin', 'petugas'); return db.ayat.map((a) => Object.assign({}, a)); },
+    async tambahAyat(t, r) { wajib('admin', 'petugas'); await wait(200); if (String(t).trim().length < 5 || String(r).trim().length < 3) throw new Error('Isi teks ayat dan referensinya.'); db.ayat.push({ id: Date.now(), teks: String(t).trim(), referensi: String(r).trim(), aktif: true }); return { ok: true }; },
+    async hapusAyat(id) { wajib('admin', 'petugas'); db.ayat = db.ayat.filter((a) => a.id !== id); }
+  };
+}
+
+const api = DEMO ? demoApi() : supaApi();
+
+/* =====================================================================
+   INTERPRETASI HASIL (skrining, bukan diagnosis)
+   ===================================================================== */
+const KEMENKES = CFG.pedomanIMT === 'kemenkes';
+const RENTANG_IMT = KEMENKES ? '18,5–25,0 (pedoman Kemenkes)' : '18,5–22,9 (pedoman Asia-Pasifik)';
+const BATAS_IMT_LEBIH = KEMENKES ? 25.1 : 23;
+const imtDari = (s) => (s.berat_kg && s.tinggi_cm) ? Number(s.berat_kg) / Math.pow(Number(s.tinggi_cm) / 100, 2) : null;
+
+function katTD(sys, dia) {
+  if (sys >= 180 || dia >= 110) return ['bad', '✕ Sangat tinggi', 'Jangan olahraga dulu. Temui petugas sekarang.', 'Tekanan darahmu sangat tinggi saat diukur. Istirahat, ukur ulang, dan ikuti arahan petugas atau dokter hari ini juga.'];
+  if (sys >= 140 || dia >= 90) return ['bad', '! Tinggi', 'Perlu cek ulang dan konsultasi.', 'Hasilmu 140/90 mmHg atau lebih. Sekali ukur belum berarti hipertensi, tetapi perlu diukur ulang di hari lain dan dikonsultasikan ke klinik atau dokter.'];
+  if (sys >= 120 || dia >= 80) return ['warn', '! Sedikit tinggi', 'Pantau dan cek ulang di SSO berikutnya.', 'Normal di bawah 120/80 mmHg. Hasilmu sedikit di atasnya. Kurangi garam, cukupkan tidur, dan tetap aktif bergerak.'];
+  if (sys < 90 || dia < 60) return ['warn', '! Agak rendah', 'Beri tahu petugas bila pusing atau lemas.', 'Tekanan darah rendah sering normal pada anak muda, tetapi beri tahu petugas jika kamu pusing, lemas, atau hampir pingsan. Cukupkan minum air.'];
+  return ['ok', '✓ Normal', 'Pertahankan!', 'Normal di bawah 120/80 mmHg. Pertahankan pola hidup sehatmu.'];
+}
+function katNadi(n) {
+  if (n > 120) return ['bad', '! Sangat cepat', 'Istirahat dan beri tahu petugas.', 'Denyut istirahatmu sangat cepat. Duduk tenang, lalu minta petugas mengukur ulang.'];
+  if (n > 100) return ['warn', '! Cepat', 'Istirahat lalu ukur ulang.', 'Nadi istirahat dewasa umumnya 60–100 kali/menit. Kopi, kurang tidur, cemas, atau habis bergerak bisa membuatnya cepat.'];
+  if (n < 60) return ['warn', '! Agak lambat', 'Sering normal pada orang terlatih.', 'Nadi di bawah 60 bisa normal pada orang yang rutin berolahraga. Beri tahu petugas bila kamu pusing atau lemas.'];
+  return ['ok', '✓ Normal', 'Jantung istirahatmu tenang.', 'Nadi istirahat dewasa umumnya 60–100 kali/menit. Olahraga teratur biasanya membuatnya makin efisien.'];
+}
+function katIMT(v) {
+  const det = 'IMT = berat (kg) ÷ tinggi² (m). Rentang sehat ' + RENTANG_IMT + '. IMT tidak membedakan otot dan lemak, jadi baca bersama lingkar pinggang.';
+  if (KEMENKES) {
+    if (v < 17) return ['warn', '! Sangat kurus', 'Konsultasikan pola makanmu.', det];
+    if (v < 18.5) return ['warn', '! Kurus', 'Perbaiki asupan gizi.', det];
+    if (v <= 25) return ['ok', '✓ Normal', 'Berat badanmu ideal.', det];
+    if (v <= 27) return ['warn', '! Gemuk', 'Atur makan & tambah gerak.', det];
+    return ['warn', '! Obesitas', 'Atur makan & tambah gerak bertahap.', det];
+  }
+  if (v < 18.5) return ['warn', '! Kurang', 'Perbaiki asupan gizi.', det];
+  if (v < 23) return ['ok', '✓ Normal', 'Berat badanmu ideal.', det];
+  if (v < 25) return ['warn', '! Berlebih', 'Atur makan & tambah gerak.', det];
+  return ['warn', '! Obesitas', 'Atur makan & tambah gerak bertahap.', det];
+}
+function katLP(v, jk) {
+  const batas = jk === 'P' ? 80 : 90;
+  const det = 'Lingkar pinggang menggambarkan lemak perut. Batas sehat orang Asia: pria < 90 cm, wanita < 80 cm.';
+  return v >= batas ? ['warn', '! Di atas batas', 'Kurangi gula & tambah gerak.', det] : ['ok', '✓ Normal', 'Batas sehat ' + (jk === 'P' ? 'wanita' : 'pria') + ' < ' + batas + ' cm', det];
+}
+function hasilKartu(s, jk) {
+  const out = [];
+  const td = katTD(s.sistolik, s.diastolik);
+  out.push({ id: 'td', label: 'Tekanan darah', html: `<span data-to="${s.sistolik}">${s.sistolik}</span>/<span data-to="${s.diastolik}">${s.diastolik}</span>`, unit: 'mmHg', k: td });
+  if (s.nadi) out.push({ id: 'nadi', label: 'Denyut nadi istirahat', html: `<span data-to="${s.nadi}">${s.nadi}</span>`, unit: 'kali/menit', k: katNadi(s.nadi) });
+  const imt = imtDari(s);
+  if (imt) { const k = katIMT(imt); k[2] = k[2] + ' · BB ' + angka(s.berat_kg, 1) + ' kg, TB ' + angka(s.tinggi_cm, 0) + ' cm'; out.push({ id: 'imt', label: 'Indeks Massa Tubuh (IMT)', html: `<span data-to="${imt.toFixed(1)}" data-dec="1">${angka(imt, 1)}</span>`, unit: 'kg/m²', k }); }
+  if (s.lingkar_pinggang_cm) out.push({ id: 'lp', label: 'Lingkar pinggang', html: `<span data-to="${Number(s.lingkar_pinggang_cm)}">${angka(s.lingkar_pinggang_cm, 0)}</span>`, unit: 'cm', k: katLP(Number(s.lingkar_pinggang_cm), jk) });
+  return out;
+}
+function saran(s, jk, q) {
+  const t = [];
+  if (s) {
+    const td = katTD(s.sistolik, s.diastolik)[0];
+    if (td !== 'ok') t.push({ id: 'garam', judul: 'Kurangi garam & makanan asin', isi: 'Maksimal ±1 sendok teh garam sehari. Kurangi mi instan, gorengan, saus, dan camilan kemasan.' });
+    const imt = imtDari(s);
+    if (imt && imt >= BATAS_IMT_LEBIH) t.push({ id: 'gizi', judul: 'Isi piringku', isi: 'Separuh piring sayur & buah, seperempat lauk, seperempat nasi. Kurangi gorengan dan minuman manis.' });
+    if (s.lingkar_pinggang_cm && Number(s.lingkar_pinggang_cm) >= (jk === 'P' ? 80 : 90) && !t.some((x) => x.id === 'gizi')) t.push({ id: 'gizi', judul: 'Kurangi lemak perut', isi: 'Kurangi gula dan gorengan, tambah sayur, dan bergerak rutin minimal 30 menit sehari.' });
+  }
+  if (q) {
+    if (q.tidur_jam !== null && q.tidur_jam !== undefined && Number(q.tidur_jam) < 7) t.push({ id: 'tidur', judul: 'Tidur 7–9 jam', isi: 'Rata-rata tidurmu ' + angka(q.tidur_jam, 1).replace(',0', '') + ' jam. Coba tidur 30 menit lebih awal minggu ini dan jauhkan HP sebelum tidur.' });
+    if (q.olahraga_hari !== null && q.olahraga_hari !== undefined && Number(q.olahraga_hari) < 3) t.push({ id: 'gerak', judul: 'Bergerak 150 menit per minggu', isi: 'Misalnya jalan cepat 30 menit, 5 hari seminggu. Naik tangga juga dihitung!' });
+    if (Number(q.minuman_manis) >= 2) t.push({ id: 'manis', judul: 'Ganti minuman manis dengan air putih', isi: 'Kamu minum ' + q.minuman_manis + ' minuman manis sehari. Mulai ganti satu per hari dengan air putih.' });
+    if (q.merokok_vape) t.push({ id: 'rokok', judul: 'Berhenti merokok/vape', isi: 'Nikotin menaikkan denyut jantung dan tekanan darah. Kamu bisa minta pendampingan berhenti di klinik kampus atau puskesmas.' });
+    if (Number(q.duduk_jam) >= 8) t.push({ id: 'duduk', judul: 'Berdiri tiap 1 jam', isi: 'Kamu duduk ' + q.duduk_jam + ' jam sehari. Berdiri dan regangkan badan 2–3 menit setiap jam.' });
+  }
+  const urutan = ['garam', 'rokok', 'tidur', 'gerak', 'gizi', 'manis', 'duduk'];
+  t.sort((x, y) => urutan.indexOf(x.id) - urutan.indexOf(y.id));
+  if (!t.length) t.push({ id: 'jaga', judul: 'Pertahankan kebiasaan baikmu', isi: 'Hasilmu baik. Tetap bergerak, tidur cukup, dan ajak teman ikut SSO bulan depan.' });
+  return t.slice(0, 5);
+}
+const STATUS = {
+  boleh: { cls: 't-ok', ic: I.ok, judul: 'Boleh ikut olahraga', sub: 'Intensitas sesuai kemampuan · dinilai petugas skrining' },
+  ringan: { cls: 't-ok', ic: I.ok, judul: 'Boleh ikut olahraga', sub: 'Intensitas ringan–sedang · dinilai petugas skrining' },
+  tunda: { cls: 't-bad', ic: I.stop, judul: 'Tunda olahraga hari ini', sub: 'Ikuti arahan petugas · dinilai petugas skrining' }
+};
+function saranSistem(sys, dia, nadi, parq) {
+  if (sys >= 180 || dia >= 110 || nadi > 120) return ['tunda', 'Tensi/nadi sangat tinggi: sistem menyarankan TUNDA olahraga dan evaluasi petugas.'];
+  if (sys >= 140 || dia >= 90 || parq) return ['ringan', 'Ada temuan (tensi ≥140/90 atau PAR-Q+ "ya"): sistem menyarankan intensitas RINGAN setelah dievaluasi petugas.'];
+  return ['boleh', 'Tidak ada temuan khusus: sistem menyarankan BOLEH ikut.'];
+}
+
+/* =====================================================================
+   STATE & ROUTER
+   ===================================================================== */
+const S = {
+  token: store.get('sso_t'), data: null, ayat: [], off: 0, amin: false, open: null, metric: 'td', tips: {}, showPin: false, eduCat: 'Semua',
+  admin: null, tab: 'peserta', list: [], cari: '', pilih: '', stat: null, ayatAdmin: [], formTambah: false, busy: false
+};
+let lastAct = Date.now();
+['click', 'keydown', 'touchstart'].forEach((e) => document.addEventListener(e, () => { lastAct = Date.now(); }, { passive: true }));
+setInterval(() => {
+  if (Date.now() - lastAct < CFG.menitIdleLogout * 60000) return;
+  if (S.token) { keluarPeserta('Kamu keluar otomatis karena tidak ada aktivitas.'); }
+  else if (S.admin) { keluarPetugas('Petugas keluar otomatis karena tidak ada aktivitas.'); }
+}, 30000);
+
+const PESERTA_VIEWS = ['beranda', 'perjalanan', 'edukasi', 'kuesioner'];
+function rute() { return (location.hash || '#masuk').slice(1) || 'masuk'; }
+function ke(h) { if (location.hash === '#' + h) render(); else location.hash = h; }
+window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
+
+async function render(still) {
+  const r = rute();
+  app.classList.toggle('still', !!still);
+  try {
+    if (PESERTA_VIEWS.includes(r)) {
+      if (!S.token) return ke('masuk');
+      if (!S.data) { const d = await api.pesertaData(S.token); if (!d || !d.ok) { S.token = null; store.set('sso_t', null); toast((d && d.pesan) || 'Sesi berakhir.'); return ke('masuk'); } S.data = d; }
+      app.innerHTML = ({ beranda: vBeranda, perjalanan: vPerjalanan, edukasi: vEdukasi, kuesioner: vKuesioner })[r]();
+      if (!still) hitungNaik();
+    } else if (r === 'petugas') {
+      app.innerHTML = S.admin ? vPetugas() : vPetugasMasuk();
+      if (S.admin) muatTab();
+    } else {
+      if (S.token) return ke('beranda');
+      app.innerHTML = vMasuk();
+    }
+  } catch (e) {
+    app.innerHTML = `<div class="wrap"><div class="card"><h2>Ada kendala</h2><p class="muted">${esc(e.message || 'Coba muat ulang halaman.')}</p><button class="btn" data-act="muat-ulang">Coba lagi</button></div></div>`;
+  }
+}
+
+/* ---------- angka menghitung naik (mikrointeraksi) ---------- */
+function hitungNaik() {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const els = $$('[data-to]', app); if (!els.length) return;
+  const t0 = performance.now();
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / 900), e = 1 - Math.pow(1 - p, 3);
+    els.forEach((el) => { const to = Number(el.dataset.to), d = Number(el.dataset.dec || 0); el.textContent = angka(to * e, d); });
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+/* =====================================================================
+   TAMPILAN PESERTA
+   ===================================================================== */
+function ayatKini() {
+  if (!S.ayat.length) return null;
+  const d = new Date(); d.setDate(d.getDate() + S.off);
+  const doy = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 86400000);
+  return { a: S.ayat[((doy % S.ayat.length) + S.ayat.length) % S.ayat.length], d };
+}
+function kartuAyat(full) {
+  const x = ayatKini(); if (!x) return '';
+  const hari = x.d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short' });
+  const label = (S.off === 0 ? 'Ayat hari ini' : S.off === -1 ? 'Ayat kemarin' : 'Ayat') + ' · ' + hari;
+  if (!full) return `<div class="warmcard up" style="animation-delay:240ms"><div class="k">${esc(label)}</div><blockquote>“${esc(x.a.teks)}”</blockquote><cite>${esc(x.a.referensi)}</cite></div>`;
+  return `<section class="verse up" style="animation-delay:80ms" aria-label="Ayat harian">
+    <div class="row between"><div class="k">${esc(label)}</div><div class="row" style="gap:6px">
+      <button class="iconbtn" data-act="ayat-prev" aria-label="Ayat hari sebelumnya">${I.left}</button>
+      <button class="iconbtn" data-act="ayat-next" aria-label="Ayat hari berikutnya" ${S.off >= 0 ? 'disabled style="opacity:.35"' : ''}>${I.right}</button></div></div>
+    <blockquote>“${esc(x.a.teks)}”</blockquote><cite>${esc(x.a.referensi)}</cite>
+    <div class="row wrapx" style="gap:8px"><button class="vb" data-act="amin" aria-pressed="${S.amin}">${I.heart(S.amin)} Amin</button>
+      <button class="vb" data-act="salin-ayat">${I.share} Salin &amp; bagikan</button></div>
+  </section>`;
+}
+function navPeserta(aktif) {
+  const b = (h, ic, t) => `<a class="navb" href="#${h}" ${aktif === h ? 'aria-current="page"' : ''}>${ic}${t}</a>`;
+  return `<nav class="bnav" aria-label="Menu peserta"><div>${b('beranda', I.home, 'Beranda')}${b('perjalanan', I.trend, 'Perjalanan')}${b('edukasi', I.book, 'Edukasi')}<button class="navb" data-act="keluar">${I.out}Keluar</button></div></nav>`;
+}
+
+function vMasuk() {
+  return `<div class="wrap" style="padding-bottom:40px">
+  <div class="row up">${LOGO(48)}<div><div style="font-weight:800;font-size:18px">SSO <span style="color:var(--teal-ink)">Health360</span></div><div class="tiny muted">Sukacita Olahraga · PMKP UNDIP</div></div></div>
+  <div class="up" style="animation-delay:80ms;display:flex;flex-direction:column;gap:8px;padding-top:6px">
+    <h1 style="font-size:30px;text-wrap:balance">Kenali tubuhmu, bergerak dengan sukacita.</h1>
+    <p class="muted">Masuk untuk melihat hasil cek kesehatanmu dan saran yang cocok untukmu.</p></div>
+  <form class="card up" data-form="masuk" style="animation-delay:160ms" novalidate>
+    <div><label class="lbl" for="kode">Kode peserta</label><input id="kode" name="kode" autocomplete="username" autocapitalize="characters" spellcheck="false" placeholder="contoh: SSO-7KQ2M" maxlength="12" required></div>
+    <div><label class="lbl" for="pin">PIN (6 angka)</label><div style="position:relative">
+      <input id="pin" name="pin" type="${S.showPin ? 'text' : 'password'}" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{6}" maxlength="6" placeholder="••••••" style="padding-right:56px" required>
+      <button type="button" class="iconbtn" data-act="lihat-pin" aria-label="${S.showPin ? 'Sembunyikan PIN' : 'Tampilkan PIN'}" aria-pressed="${S.showPin}" style="position:absolute;right:3px;top:3px">${I.eye}</button></div></div>
+    <div id="err" class="err" role="alert" hidden></div>
+    <button class="btn block" type="submit">Lihat hasil saya ${I.arrow}</button>
+    <p class="small muted">Kode &amp; PIN ada di kartu dari petugas saat registrasi. Lupa? Minta petugas SSO mengatur ulang PIN.</p>
+  </form>
+  ${kartuAyat(false)}
+  <div class="row small muted up" style="align-items:flex-start;animation-delay:320ms">${I.lock}<p>Hasilmu hanya bisa dilihat olehmu. Ini hasil skrining, <b>bukan diagnosis medis</b>. <a href="#petugas">Masuk sebagai petugas</a></p></div>
+  </div>`;
+}
+
+function vBeranda() {
+  const d = S.data, sk = d.skrining || [], last = sk[sk.length - 1];
+  let isi = '';
+  if (!last) {
+    isi = `<div class="card up" style="animation-delay:160ms"><h2>Belum ada hasil cek</h2><p class="muted">Hasilmu akan muncul di sini setelah petugas mencatat pemeriksaan di SSO. Sambil menunggu, isi kuesioner kebiasaan sehat agar sarannya lebih pas.</p><a class="btn" href="#kuesioner">Isi kuesioner (1 menit)</a></div>`;
+  } else {
+    const st = STATUS[last.status_olahraga] || STATUS.ringan;
+    const kartu = hasilKartu(last, d.jk);
+    const baik = kartu.filter((k) => k.k[0] === 'ok').length;
+    isi = `<div class="card lift up status" style="animation-delay:160ms;flex-direction:row"><div class="ic ${st.cls}">${st.ic}</div><div><div class="small muted">Status olahraga · ${esc(fmtTgl(last.tanggal))}</div><div style="font-size:17px;font-weight:800;color:${last.status_olahraga === 'tunda' ? 'var(--bad)' : 'var(--ok)'}">${esc(st.judul)}</div><div class="small muted">${esc(st.sub)}</div></div></div>
+    ${last.catatan_untuk_peserta ? `<div class="warmcard up" style="animation-delay:200ms"><div class="k">Pesan petugas</div><p>${esc(last.catatan_untuk_peserta)}</p></div>` : ''}
+    <div class="row between up" style="animation-delay:220ms"><h2>Hasil cek terakhir</h2><span class="tiny muted">${baik} baik · ${kartu.length - baik} perlu dipantau</span></div>
+    <div style="display:flex;flex-direction:column;gap:10px">${kartu.map((k, i) => `
+      <button class="res lift up ${k.k[0] === 'ok' ? '' : k.k[0]}" data-act="buka" data-id="${k.id}" aria-expanded="${S.open === k.id}" style="animation-delay:${260 + i * 70}ms">
+        <div class="row" style="width:100%"><div style="flex:1"><div class="small muted" style="font-weight:600">${esc(k.label)}</div><div><span class="v">${k.html}</span> <span class="tiny muted">${esc(k.unit)}</span></div></div>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px"><span class="pill t-${k.k[0]}">${esc(k.k[1])}</span>${I.chev}</div></div>
+        <div class="small muted">${esc(k.k[2])}</div>
+        ${S.open === k.id ? `<div class="det up" style="animation-duration:.3s">${esc(k.k[3])}</div>` : ''}
+      </button>`).join('')}</div>
+    <div class="row wrapx tiny muted" style="gap:14px"><span><b style="color:var(--ok)">✓ Hijau</b> = baik</span><span><b style="color:var(--warn)">! Kuning</b> = pantau &amp; cek ulang</span><span><b style="color:var(--bad)">Merah</b> = temui petugas</span></div>`;
+  }
+  const tips = saran(last, d.jk, d.kuesioner);
+  const dipilih = tips.filter((t) => S.tips[t.id]).length;
+  return `<div class="wrap">
+  <div class="row between up"><div class="row">${LOGO(40)}<div><h1 style="font-size:22px">Hai, ${esc(namaDepan(d.nama))}!</h1><div class="tiny muted">${esc(d.nama)} · <span class="kode">${esc(d.kode)}</span></div></div></div>
+    <div aria-hidden="true" style="width:42px;height:42px;border-radius:50%;background:var(--ok-bg);color:var(--teal-ink);font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;flex:none">${esc(inisial(d.nama))}</div></div>
+  ${kartuAyat(true)}
+  ${isi}
+  <div class="card"><div class="row between"><h2>Langkah kecil untukmu</h2>${d.kuesioner ? '<a class="small" href="#kuesioner">Ubah jawaban</a>' : ''}</div>
+    ${!d.kuesioner ? '<a class="btn ghost" href="#kuesioner">Isi kuesioner kebiasaan (1 menit) agar saran lebih pas</a>' : ''}
+    ${tips.map((t) => `<div class="tip ${S.tips[t.id] ? 'on' : ''}"><div style="flex:1"><h3>${esc(t.judul)}</h3><p class="small muted">${esc(t.isi)}</p></div>
+      <button class="check" data-act="tip" data-id="${t.id}" aria-pressed="${!!S.tips[t.id]}" aria-label="Saya coba minggu ini: ${esc(t.judul)}">${I.tick}</button></div>`).join('')}
+    <p class="tiny muted">Centang yang ingin kamu coba minggu ini · ${dipilih} dipilih.</p>
+    <a class="small" href="#edukasi">Baca materi edukasi lengkap →</a></div>
+  <div class="alert">${I.warn}<p>Saat olahraga terasa <b>nyeri dada, sesak berat, pusing, atau jantung berdebar tidak wajar</b>? Berhenti dan segera beri tahu petugas.</p></div>
+  <p class="tiny muted" style="text-align:center">Hasil ini skrining, bukan diagnosis. Satu kali ukur belum cukup untuk menyimpulkan hipertensi.</p>
+  </div>${navPeserta('beranda')}`;
+}
+
+function vPerjalanan() {
+  const d = S.data, sk = (d.skrining || []).slice(-6);
+  const M = {
+    td: { label: 'Tensi', judul: 'Tekanan darah atas (sistolik)', unit: 'mmHg', val: (s) => s.sistolik, ref: 120, refL: 'normal < 120', turunBaik: true, dec: 0 },
+    nadi: { label: 'Nadi', judul: 'Denyut nadi istirahat', unit: 'kali/menit', val: (s) => s.nadi, ref: 100, refL: 'batas atas 100', turunBaik: true, dec: 0 },
+    imt: { label: 'IMT', judul: 'Indeks Massa Tubuh', unit: 'kg/m²', val: (s) => { const v = imtDari(s); return v ? Math.round(v * 10) / 10 : null; }, ref: KEMENKES ? 25 : 22.9, refL: 'batas atas ' + (KEMENKES ? '25' : '22,9'), turunBaik: null, dec: 1 },
+    lp: { label: 'Pinggang', judul: 'Lingkar pinggang', unit: 'cm', val: (s) => s.lingkar_pinggang_cm ? Number(s.lingkar_pinggang_cm) : null, ref: d.jk === 'P' ? 80 : 90, refL: 'batas ' + (d.jk === 'P' ? 80 : 90), turunBaik: true, dec: 0 }
+  };
+  const m = M[S.metric];
+  const pts = sk.map((s) => ({ t: s.tanggal, v: m.val(s) })).filter((p) => p.v !== null && p.v !== undefined);
+  let grafik = '<p class="muted small">Belum ada data untuk pemeriksaan ini.</p>', judul = '';
+  if (pts.length) {
+    const vals = pts.map((p) => p.v).concat([m.ref]);
+    const lo = Math.min(...vals) * 0.85, hi = Math.max(...vals) * 1.05;
+    const pc = (v) => Math.max(4, ((v - lo) / (hi - lo)) * 100);
+    grafik = `<div class="chart" role="img" aria-label="${esc(m.judul + ': ' + pts.map((p) => fmtTgl(p.t, { month: 'short' }) + ' ' + angka(p.v, m.dec)).join(', ') + ' ' + m.unit)}" style="grid-template-columns:repeat(${pts.length},minmax(0,1fr))">
+      <div class="refl" style="bottom:calc(${pc(m.ref)}% * .82)"></div>
+      ${pts.map((p, i) => { const akhir = i === pts.length - 1; const atas = p.v > m.ref; return `<div class="bar"><b style="color:${akhir ? 'var(--teal-ink)' : 'var(--ink)'}">${angka(p.v, m.dec)}</b><i style="height:calc(${pc(p.v)}% * .82);animation-delay:${150 + i * 80}ms;background:${akhir ? 'var(--teal)' : atas ? '#F1C98A' : '#BFD9CF'}"></i></div>`; }).join('')}
+    </div><div style="display:grid;grid-template-columns:repeat(${pts.length},minmax(0,1fr));gap:12px;text-align:center" class="tiny muted">${pts.map((p) => `<span>${esc(fmtTgl(p.t, { month: 'short' }))}</span>`).join('')}</div>
+    <p class="tiny" style="color:var(--ok);font-weight:700">- - - garis putus-putus: ${esc(m.refL)} ${esc(m.unit)}</p>`;
+    if (pts.length > 1) {
+      const sel = Math.round((pts[pts.length - 1].v - pts[0].v) * 10) / 10;
+      const sejak = fmtTgl(pts[0].t, { month: 'long' });
+      judul = sel === 0 ? 'Stabil sejak ' + sejak + '.' : (sel < 0 ? 'Turun ' : 'Naik ') + angka(Math.abs(sel), m.dec) + ' ' + m.unit + ' sejak ' + sejak + (m.turunBaik && sel < 0 ? ' — lanjutkan!' : '.');
+    } else judul = 'Ini pemeriksaan pertamamu. Grafik terisi setiap kali kamu ikut SSO.';
+  }
+  return `<div class="wrap">
+  <div class="up"><h1>Perjalanan Sehatku</h1><p class="small muted">${esc(d.nama)} · ${(d.skrining || []).length} kali cek${(d.skrining || []).length ? ' sejak ' + esc(fmtTgl(d.skrining[0].tanggal, { month: 'long', year: 'numeric' })) : ''}</p></div>
+  <div class="card up" style="animation-delay:80ms">
+    <div class="row wrapx" role="tablist" aria-label="Pilih pemeriksaan" style="gap:6px">${Object.keys(M).map((k) => `<button class="chip" role="tab" data-act="metrik" data-id="${k}" aria-selected="${S.metric === k}">${M[k].label}</button>`).join('')}</div>
+    <div><h2>${esc(m.judul)}</h2>${judul ? `<p class="small" style="color:var(--ok);font-weight:700">${esc(judul)}</p>` : ''}</div>
+    ${grafik}
+  </div>
+  <div class="warmcard up" style="animation-delay:160ms"><div class="k">Bergerak bersama</div>
+    <blockquote>“Berdua lebih baik dari pada seorang diri … Karena kalau mereka jatuh, yang seorang mengangkat temannya.”</blockquote><cite>Pengkhotbah 4:9–10</cite>
+    <button class="btn warm" data-act="ajak" style="align-self:flex-start">Ajak 1 teman ke SSO berikutnya</button></div>
+  <div class="verse"><div class="k">Renungan</div>
+    <blockquote style="font-size:16px">“… tubuhmu adalah bait Roh Kudus … Karena itu muliakanlah Allah dengan tubuhmu!”</blockquote><cite>1 Korintus 6:19–20</cite>
+    <p style="font-size:14px;color:#E4F2EC">Tubuh ini titipan Tuhan. Merawatnya lewat tidur cukup, makan bijak, dan bergerak bukan soal tampil bugar, melainkan cara kita bersyukur dan siap melayani.</p>
+    <div style="border-top:1px solid rgba(255,255,255,.25);padding-top:12px"><div class="k">Doa sebelum bergerak</div><p style="font-size:14px;font-style:italic">Tuhan, terima kasih untuk tubuh dan napas hari ini. Jagalah kami saat bergerak, satukan kami dalam sukacita, dan pakailah tubuh kami untuk memuliakan-Mu. Amin.</p></div></div>
+  </div>${navPeserta('perjalanan')}`;
+}
+
+const EDU = [
+  { kat: 'Jantung', judul: 'Cara membaca angka tensi', isi: ['Angka atas (sistolik) adalah tekanan saat jantung memompa; angka bawah (diastolik) saat jantung beristirahat di antara denyut.', 'Normal di bawah 120/80 mmHg. Satu kali ukur belum cukup untuk menyebut hipertensi; perlu pengukuran ulang di hari berbeda.', 'Ukur setelah duduk tenang 5 menit, kaki menapak, lengan setinggi jantung, tidak habis kopi, rokok, atau olahraga.'] },
+  { kat: 'Gizi', judul: 'Garam tersembunyi di makanan anak kos', isi: ['WHO menganjurkan garam kurang dari 5 gram sehari — kira-kira 1 sendok teh.', 'Sumber terbesar sering bukan garam dapur, tetapi mi instan (terutama bumbunya), kecap, saus, makanan kemasan, dan gorengan bertepung.', 'Coba: pakai separuh bumbu mi instan, cicipi dulu sebelum menambah garam, perbanyak sayur dan buah.'] },
+  { kat: 'Tidur', judul: 'Begadang dan kesehatanmu', isi: ['Orang dewasa muda butuh 7–9 jam tidur per malam.', 'Kurang tidur yang terus-menerus berkaitan dengan tekanan darah lebih tinggi, konsentrasi menurun, dan nafsu makan berlebih.', 'Kebiasaan yang membantu: jam tidur tetap, jauhkan layar 30 menit sebelum tidur, batasi kopi setelah sore.'] },
+  { kat: 'Gerak', judul: 'Berapa banyak olahraga yang cukup?', isi: ['WHO menganjurkan 150–300 menit aktivitas sedang per minggu (misalnya jalan cepat), atau 75–150 menit aktivitas berat.', 'Tambah latihan penguatan otot minimal 2 hari seminggu.', 'Kurangi duduk lama: berdiri dan bergerak sebentar setiap jam.'] },
+  { kat: 'Cedera', judul: 'Pemanasan, pendinginan, dan tanda bahaya', isi: ['Pemanasan 5–10 menit (jalan, gerakan sendi) mengurangi risiko cedera; pendinginan dan peregangan membantu pemulihan.', 'Cukupkan minum sebelum, selama, dan sesudah olahraga.', 'Berhenti dan beri tahu petugas bila nyeri dada, sesak berat, pusing, pandangan gelap, atau jantung berdebar tidak wajar.'] },
+  { kat: 'Rokok & Vape', judul: 'Vape bukan pilihan aman', isi: ['Rokok elektrik umumnya mengandung nikotin yang membuat ketagihan serta menaikkan denyut jantung dan tekanan darah.', 'Uap vape juga membawa zat iritan ke saluran napas.', 'Berhenti lebih mudah dengan pendampingan: tanyakan layanan berhenti merokok di klinik kampus atau puskesmas.'] },
+  { kat: 'Stres', judul: 'Saat stres ujian datang', isi: ['Stres wajar, tetapi jika berlarut bisa mengganggu tidur, makan, dan semangat.', 'Yang membantu: bergerak, tidur cukup, bercerita pada teman atau kakak pembina, dan berdoa.', 'Jika perasaan berat terus berlanjut, carilah bantuan layanan konseling kampus.'] }
+];
+const TINT = { Jantung: ['var(--bad-bg)', 'var(--bad)'], Gizi: ['var(--warm)', 'var(--orange-ink)'], Tidur: ['light-dark(#EAF0FB,#1B2540)', 'light-dark(#2F5FB3,#9DB8F0)'], Gerak: ['var(--ok-bg)', 'var(--ok)'], Cedera: ['var(--ok-bg)', 'var(--ok)'], 'Rokok & Vape': ['var(--soft)', 'var(--muted)'], Stres: ['light-dark(#F1ECFA,#2A2140)', 'light-dark(#5B3FA0,#C3AFF0)'] };
+function vEdukasi() {
+  const kats = ['Semua'].concat(Array.from(new Set(EDU.map((e) => e.kat))));
+  const list = EDU.filter((e) => S.eduCat === 'Semua' || e.kat === S.eduCat);
+  return `<div class="wrap">
+  <div class="up"><h1>Edukasi Sehat</h1><p class="small muted">Bacaan singkat 1–2 menit · ketuk judul untuk membuka</p></div>
+  <div class="row wrapx up" style="gap:8px;animation-delay:60ms">${kats.map((k) => `<button class="chip" data-act="edu" data-id="${esc(k)}" aria-pressed="${S.eduCat === k}">${esc(k)}</button>`).join('')}</div>
+  ${list.map((e, i) => `<details class="art lift up" style="animation-delay:${100 + i * 50}ms"><summary><span class="tag" style="background:${TINT[e.kat][0]};color:${TINT[e.kat][1]}">${esc(e.kat.split(' ')[0])}</span><span>${esc(e.judul)}</span>${I.chev}</summary>
+    <div class="body"><ul>${e.isi.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div></details>`).join('')}
+  <p class="tiny muted" style="text-align:center">Materi bersifat edukasi umum dan tidak menggantikan konsultasi dengan dokter.</p>
+  </div>${navPeserta('edukasi')}`;
+}
+
+function vKuesioner() {
+  const q = S.data.kuesioner || {};
+  const v = (k) => (q[k] === null || q[k] === undefined) ? '' : esc(q[k]);
+  return `<div class="wrap">
+  <div class="up"><h1>Kebiasaan sehatku</h1><p class="small muted">5 pertanyaan singkat. Jawabanmu hanya dipakai untuk memberi saran pribadi, bukan untuk diagnosis.</p></div>
+  <form class="card up" data-form="kuesioner" style="animation-delay:80ms" novalidate>
+    <div><label class="lbl" for="q1">Rata-rata tidur per malam (jam)</label><input id="q1" name="tidur_jam" type="number" inputmode="decimal" min="0" max="16" step="0.5" value="${v('tidur_jam')}" required></div>
+    <div><label class="lbl" for="q2">Berapa hari per minggu kamu berolahraga ≥30 menit?</label><input id="q2" name="olahraga_hari" type="number" inputmode="numeric" min="0" max="7" value="${v('olahraga_hari')}" required></div>
+    <div><label class="lbl" for="q3">Berapa gelas minuman manis per hari? (teh manis, kopi susu, boba, soda)</label><input id="q3" name="minuman_manis" type="number" inputmode="numeric" min="0" max="20" value="${v('minuman_manis')}" required></div>
+    <div><label class="lbl" for="q5">Berapa jam per hari kamu duduk (kuliah, belajar, main HP)?</label><input id="q5" name="duduk_jam" type="number" inputmode="numeric" min="0" max="24" value="${v('duduk_jam')}" required></div>
+    <fieldset style="border:0;padding:0;margin:0"><legend class="lbl">Apakah kamu merokok atau memakai vape?</legend><div class="seg">
+      <label><input type="radio" name="merokok_vape" value="false" ${q.merokok_vape === false ? 'checked' : ''}> Tidak</label>
+      <label><input type="radio" name="merokok_vape" value="true" ${q.merokok_vape === true ? 'checked' : ''}> Ya</label></div></fieldset>
+    <div id="err" class="err" role="alert" hidden></div>
+    <button class="btn block" type="submit">Simpan jawaban</button>
+    <a class="btn ghost block" href="#beranda">Nanti saja</a>
+  </form></div>${navPeserta('beranda')}`;
+}
+
+/* =====================================================================
+   TAMPILAN PETUGAS
+   ===================================================================== */
+function vPetugasMasuk() {
+  return `<div class="wrap" style="padding-bottom:40px">
+  <div class="row up">${LOGO(48)}<div><div style="font-weight:800;font-size:18px">Halaman Petugas</div><div class="tiny muted">SSO Health360 · khusus petugas &amp; pengurus</div></div></div>
+  <form class="card up" data-form="petugas-masuk" style="animation-delay:80ms" novalidate>
+    ${api.demo ? '<p class="small" style="background:var(--warm);border-radius:12px;padding:10px 12px">Mode demo: isi apa saja lalu tekan Masuk. Pada versi asli, akun petugas dibuat oleh admin di Supabase.</p>' : ''}
+    <div><label class="lbl" for="em">Email petugas</label><input id="em" name="email" type="email" autocomplete="username" required></div>
+    <div><label class="lbl" for="pw">Kata sandi</label><input id="pw" name="password" type="password" autocomplete="current-password" required></div>
+    <div id="err" class="err" role="alert" hidden></div>
+    <button class="btn block" type="submit">Masuk</button>
+    <a class="small" href="#masuk">← Kembali ke halaman peserta</a>
+  </form></div>`;
+}
+
+function vPetugas() {
+  const a = S.admin;
+  const tabs = a.peran === 'pengurus' ? [['statistik', 'Statistik']] : [['peserta', 'Peserta'], ['skrining', 'Input skrining'], ['statistik', 'Statistik'], ['ayat', 'Ayat harian']];
+  if (!tabs.some((t) => t[0] === S.tab)) S.tab = tabs[0][0];
+  return `<header class="topbar"><div><div class="row">${LOGO(38, false)}<div><div style="font-weight:800">Petugas SSO Health360</div><div class="tiny muted">${esc(a.nama)} · ${esc(a.peran)}</div></div></div>
+    <div class="row wrapx" style="gap:8px"><div class="tabs" role="tablist">${tabs.map(([k, t]) => `<button class="chip" role="tab" data-act="tab" data-id="${k}" aria-selected="${S.tab === k}">${t}</button>`).join('')}</div>
+    <button class="btn ghost sm" data-act="keluar-petugas">Keluar</button></div></div></header>
+  <div class="wide" id="tab"><div class="boot">Memuat…</div></div>`;
+}
+
+async function muatTab() {
+  const box = $('#tab'); if (!box) return;
+  try {
+    if (S.tab === 'peserta') { S.list = await api.daftarPeserta(S.cari); box.innerHTML = tPeserta(); }
+    else if (S.tab === 'skrining') { if (!S.list.length) S.list = await api.daftarPeserta(''); box.innerHTML = tSkrining(); pratinjau(); }
+    else if (S.tab === 'statistik') { S.stat = await api.statistik(BATAS_IMT_LEBIH); box.innerHTML = tStatistik(); }
+    else if (S.tab === 'ayat') { S.ayatAdmin = await api.daftarAyat(); box.innerHTML = tAyat(); }
+  } catch (e) { box.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+
+function tPeserta() {
+  const L = S.list;
+  return `<div class="row between wrapx"><div><h1>Peserta</h1><p class="small muted">${L.length} peserta${S.cari ? ' cocok dengan pencarian' : ' terdaftar'}</p></div>
+    <button class="btn" data-act="form-tambah">${S.formTambah ? 'Tutup formulir' : '+ Tambah peserta'}</button></div>
+  ${S.formTambah ? `<form class="card up" data-form="tambah" novalidate style="max-width:560px">
+    <h2>Peserta baru</h2>
+    <div><label class="lbl" for="nm">Nama lengkap</label><input id="nm" name="nama" maxlength="100" autocomplete="off" required placeholder="sesuai yang ingin tampil saat login"></div>
+    <fieldset style="border:0;padding:0;margin:0"><legend class="lbl">Jenis kelamin <span class="tiny muted">(untuk batas lingkar pinggang)</span></legend><div class="seg">
+      <label><input type="radio" name="jk" value="L"> Laki-laki</label><label><input type="radio" name="jk" value="P"> Perempuan</label></div></fieldset>
+    <label class="row small" style="align-items:flex-start;background:var(--soft);border-radius:12px;padding:12px;cursor:pointer"><input type="checkbox" name="setuju">
+      <span>Peserta sudah membaca dan <b>menyetujui</b> pemeriksaan skrining serta penyimpanan data kesehatannya untuk keperluan program SSO. Data hanya dilihat peserta dan petugas, dan dapat dihapus atas permintaan peserta.</span></label>
+    <div id="err" class="err" role="alert" hidden></div>
+    <button class="btn" type="submit">Simpan &amp; buat kode + PIN</button>
+    <p class="tiny muted">Kode dan PIN dibuat acak oleh sistem. PIN hanya ditampilkan sekali.</p>
+  </form>` : ''}
+  <div class="card"><div><label class="lbl" for="cari">Cari nama atau kode</label><input id="cari" data-input="cari" value="${esc(S.cari)}" placeholder="ketik lalu tunggu sebentar…" autocomplete="off"></div>
+  ${L.length ? `<table class="stack"><thead><tr><th>Kode</th><th>Nama lengkap</th><th>JK</th><th class="num">Cek</th><th>Terakhir</th><th></th></tr></thead><tbody>
+    ${L.map((p) => `<tr class="click" data-act="detail" data-id="${esc(p.id)}"><td data-l="Kode"><span class="kode">${esc(p.kode)}</span></td><td data-l="Nama"><b>${esc(p.nama_lengkap)}</b>${p.terkunci ? ' <span class="pill t-bad">Terkunci</span>' : ''}</td><td data-l="JK">${esc(p.jenis_kelamin)}</td><td data-l="Cek" class="num">${esc(p.jumlah_cek)}</td><td data-l="Terakhir">${esc(fmtTgl(p.terakhir))}</td>
+      <td><button class="btn sm ghost" data-act="ke-skrining" data-id="${esc(p.id)}">Input skrining</button></td></tr>`).join('')}
+  </tbody></table>` : '<p class="muted">Belum ada peserta. Tekan “Tambah peserta”.</p>'}</div>`;
+}
+
+function tSkrining() {
+  const L = S.list;
+  return `<div><h1>Input skrining</h1><p class="small muted">Ukur tensi setelah peserta duduk tenang ±5 menit. Ukur 2 kali berjarak 1–2 menit; sistem memakai rata-ratanya.</p></div>
+  <div class="panel">
+  <form class="card" data-form="skrining" novalidate>
+    <div><label class="lbl" for="ps">Peserta</label><select id="ps" name="peserta" required><option value="">— pilih peserta —</option>${L.map((p) => `<option value="${esc(p.id)}" ${S.pilih === p.id ? 'selected' : ''}>${esc(p.nama_lengkap)} · ${esc(p.kode)}</option>`).join('')}</select></div>
+    <div><label class="lbl" for="tg">Tanggal</label><input id="tg" name="tanggal" type="date" value="${isoLokal()}" max="${isoLokal()}"></div>
+    <div class="grid2"><div><label class="lbl" for="s1">Tensi 1 · sistolik</label><input id="s1" name="s1" type="number" inputmode="numeric" min="60" max="260" required></div><div><label class="lbl" for="d1">diastolik</label><input id="d1" name="d1" type="number" inputmode="numeric" min="30" max="160" required></div></div>
+    <div class="grid2"><div><label class="lbl" for="s2">Tensi 2 · sistolik</label><input id="s2" name="s2" type="number" inputmode="numeric" min="60" max="260"></div><div><label class="lbl" for="d2">diastolik</label><input id="d2" name="d2" type="number" inputmode="numeric" min="30" max="160"></div></div>
+    <div class="grid2"><div><label class="lbl" for="nd">Nadi (x/menit)</label><input id="nd" name="nadi" type="number" inputmode="numeric" min="30" max="220"></div><div><label class="lbl" for="lp">Lingkar pinggang (cm)</label><input id="lp" name="lp" type="number" inputmode="decimal" step="0.1" min="40" max="200"></div></div>
+    <div class="grid2"><div><label class="lbl" for="bb">Berat (kg)</label><input id="bb" name="bb" type="number" inputmode="decimal" step="0.1" min="20" max="300"></div><div><label class="lbl" for="tb">Tinggi (cm)</label><input id="tb" name="tb" type="number" inputmode="decimal" step="0.1" min="100" max="230"></div></div>
+    <label class="row small" style="background:var(--soft);border-radius:12px;padding:12px;cursor:pointer"><input type="checkbox" name="parq"><span>Ada jawaban <b>“ya”</b> pada kuesioner PAR-Q+</span></label>
+    <fieldset style="border:0;padding:0;margin:0"><legend class="lbl">Keputusan petugas: status olahraga hari ini</legend><div class="seg">
+      <label><input type="radio" name="status" value="boleh"> Boleh penuh</label><label><input type="radio" name="status" value="ringan"> Ringan–sedang</label><label><input type="radio" name="status" value="tunda"> Tunda</label></div></fieldset>
+    <div><label class="lbl" for="ct">Pesan untuk peserta (opsional)</label><textarea id="ct" name="catatan" maxlength="300" placeholder="mis. Ukur ulang tensi bulan depan, ya."></textarea></div>
+    <div id="err" class="err" role="alert" hidden></div>
+    <button class="btn" type="submit">Simpan hasil</button>
+  </form>
+  <div class="card" style="position:sticky;top:12px"><h2>Pratinjau untuk peserta</h2><div id="pv" class="preview"><p class="small muted">Isi tensi untuk melihat interpretasi.</p></div>
+    <p class="tiny muted">Interpretasi otomatis hanya alat bantu. Keputusan boleh/tidaknya berolahraga tetap ditentukan petugas, dan temuan merah dirujuk sesuai SOP.</p></div>
+  </div>`;
+}
+
+function bacaSkrining(f) {
+  const n = (k) => { const v = f.elements[k] && f.elements[k].value; return v === '' || v === undefined ? null : Number(v); };
+  const s1 = n('s1'), d1 = n('d1'), s2 = n('s2'), d2 = n('d2');
+  const sys = s1 && s2 ? Math.round((s1 + s2) / 2) : s1, dia = d1 && d2 ? Math.round((d1 + d2) / 2) : d1;
+  return { sistolik: sys, diastolik: dia, nadi: n('nadi'), berat_kg: n('bb'), tinggi_cm: n('tb'), lingkar_pinggang_cm: n('lp'), parq_ada_ya: f.elements.parq.checked, status_olahraga: (f.querySelector('input[name=status]:checked') || {}).value || '', tanggal: f.elements.tanggal.value, catatan: f.elements.catatan.value.trim() };
+}
+function pratinjau() {
+  const f = $('form[data-form=skrining]'), pv = $('#pv'); if (!f || !pv) return;
+  const d = bacaSkrining(f);
+  const p = S.list.find((x) => x.id === f.elements.peserta.value);
+  if (!d.sistolik || !d.diastolik) { pv.innerHTML = '<p class="small muted">Isi tensi untuk melihat interpretasi.</p>'; return; }
+  const k = hasilKartu(d, p ? p.jenis_kelamin : 'L');
+  const ss = saranSistem(d.sistolik, d.diastolik, d.nadi || 0, d.parq_ada_ya);
+  pv.innerHTML = `<p class="small"><b>Rata-rata tensi: ${esc(d.sistolik)}/${esc(d.diastolik)} mmHg</b></p>
+    ${k.map((x) => `<div class="row between small"><span>${esc(x.label)}</span><span class="pill t-${x.k[0]}">${esc(x.k[1])}</span></div>`).join('')}
+    <div class="small" style="border-radius:10px;padding:10px;background:${ss[0] === 'tunda' ? 'var(--bad-bg)' : ss[0] === 'ringan' ? 'var(--warn-bg)' : 'var(--ok-bg)'}">${esc(ss[1])}</div>`;
+}
+
+function tStatistik() {
+  const s = S.stat || {}; const n = s.diskrining_bulan_ini || 0;
+  const pct = (v) => n ? Math.round((v / n) * 100) : 0;
+  const cukup = n >= 5;
+  const row = (l, v, warna) => `<div class="hbar"><span>${esc(l)}</span><div class="prog"><i style="width:${cukup ? pct(v) : 0}%;background:${warna}"></i></div><span class="num" style="text-align:right">${cukup ? pct(v) + '%' : '–'}</span></div>`;
+  const pb = s.per_bulan || []; const maxp = Math.max(1, ...pb.map((x) => x.peserta));
+  return `<div><h1>Statistik program</h1><p class="small muted">Data agregat tanpa identitas · bulan ${esc(new Date().toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }))}</p></div>
+  <div class="grid3"><div class="stat"><b>${esc(s.total_peserta || 0)}</b><span class="small muted">Peserta terdaftar</span></div><div class="stat"><b>${esc(n)}</b><span class="small muted">Diskrining bulan ini</span></div><div class="stat"><b>${s.total_peserta ? Math.round((n / s.total_peserta) * 100) : 0}%</b><span class="small muted">Cakupan skrining</span></div></div>
+  <div class="panel"><div class="card"><h2>Temuan bulan ini</h2>
+    ${cukup ? '' : '<p class="small" style="background:var(--warm);border-radius:12px;padding:10px">Persentase baru ditampilkan bila ≥5 peserta diskrining, agar tidak ada peserta yang bisa dikenali.</p>'}
+    ${row('Tensi normal', s.td_normal || 0, 'var(--ok)')}${row('Tensi sedikit tinggi', s.td_sedikit_tinggi || 0, '#E0A33A')}${row('Tensi ≥140/90', s.td_tinggi || 0, 'var(--bad)')}
+    ${row('IMT di atas normal', s.imt_lebih || 0, '#E0A33A')}${row('PAR-Q+ ada “ya”', s.parq_ya || 0, 'var(--muted)')}${row('Olahraga ditunda', s.tunda || 0, 'var(--bad)')}</div>
+  <div class="card"><h2>Peserta diskrining per bulan</h2>${pb.length ? pb.map((x) => `<div class="hbar"><span>${esc(fmtTgl(x.bulan + '-01', { month: 'short', year: '2-digit' }))}</span><div class="prog"><i style="width:${Math.round((x.peserta / maxp) * 100)}%"></i></div><span style="text-align:right">${esc(x.peserta)}</span></div>`).join('') : '<p class="muted small">Belum ada data.</p>'}
+    <p class="tiny muted">Bandingkan dengan target proker: partisipasi ≥50% pengurus aktif setiap bulan.</p></div></div>`;
+}
+
+function tAyat() {
+  return `<div><h1>Ayat harian</h1><p class="small muted">Ayat aktif tampil bergiliran setiap hari di halaman peserta. Cantumkan terjemahan yang dipakai; kutip singkat saja.</p></div>
+  <div class="panel"><form class="card" data-form="ayat" novalidate><h2>Tambah ayat</h2>
+    <div><label class="lbl" for="at">Teks ayat</label><textarea id="at" name="teks" maxlength="500" required></textarea></div>
+    <div><label class="lbl" for="ar">Referensi</label><input id="ar" name="ref" maxlength="60" placeholder="mis. Roma 12:1" required></div>
+    <div id="err" class="err" role="alert" hidden></div><button class="btn" type="submit">Tambah</button></form>
+  <div class="card"><h2>${S.ayatAdmin.length} ayat</h2>${S.ayatAdmin.map((a) => `<div class="row between" style="align-items:flex-start;border-bottom:1px solid var(--line);padding-bottom:10px"><div><p class="small">“${esc(a.teks)}”</p><p class="tiny" style="font-weight:700;color:var(--orange-ink)">${esc(a.referensi)}</p></div><button class="btn sm danger" data-act="hapus-ayat" data-id="${esc(a.id)}">Hapus</button></div>`).join('')}</div></div>`;
+}
+
+/* ---------- modal ---------- */
+function modal(html) { const m = $('#modal'); m.className = 'modal'; m.innerHTML = `<div role="dialog" aria-modal="true">${html}</div>`; m.hidden = false; const f = m.querySelector('button, input'); if (f) f.focus(); }
+function tutupModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
+$('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') tutupModal(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden) tutupModal(); });
+function kartuKode(nama, kode, pin, judul) {
+  modal(`<h2>${esc(judul)}</h2><p class="small muted">Tulis di kartu peserta atau tunjukkan langsung. <b>PIN hanya ditampilkan sekali ini.</b></p>
+  <div class="card" style="background:var(--soft);box-shadow:none"><div class="row">${LOGO(36, false)}<b>${esc(nama)}</b></div>
+    <div class="grid2"><div><div class="tiny muted">Kode peserta</div><div class="bigcode" style="font-size:22px">${esc(kode)}</div></div><div><div class="tiny muted">PIN</div><div class="bigcode" style="font-size:22px">${esc(pin)}</div></div></div></div>
+  <div class="row wrapx"><button class="btn" data-act="salin" data-teks="${esc('SSO Health360 — ' + nama + ' · Kode: ' + kode + ' · PIN: ' + pin)}">Salin</button><button class="btn ghost" data-act="tutup">Selesai</button></div>`);
+}
+
+/* =====================================================================
+   AKSI
+   ===================================================================== */
+function sibuk(btn, on, teks) { if (!btn) return; if (on) { btn.dataset.t = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spin" aria-hidden="true"></span> ' + esc(teks || 'Memproses…'); } else { btn.disabled = false; if (btn.dataset.t) btn.innerHTML = btn.dataset.t; } }
+function salah(form, msg) { const e = form.querySelector('#err'); if (e) { e.textContent = msg; e.hidden = !msg; } }
+async function salin(teks, pesan) { try { await navigator.clipboard.writeText(teks); toast(pesan); } catch (e) { toast('Tidak bisa menyalin otomatis. Salin manual, ya.'); } }
+
+function gantiAyat() { const v = $('.verse', app); if (v) v.outerHTML = kartuAyat(true); }
+async function keluarPeserta(msg) { const t = S.token; S.token = null; S.data = null; S.tips = {}; S.open = null; store.set('sso_t', null); if (t) api.pesertaLogout(t); toast(msg || 'Kamu sudah keluar. Sampai jumpa di SSO berikutnya!'); ke('masuk'); }
+async function keluarPetugas(msg) { await api.adminLogout(); S.admin = null; S.list = []; toast(msg || 'Petugas sudah keluar.'); ke('petugas'); }
+
+const AKSI = {
+  'muat-ulang': () => location.reload(),
+  'lihat-pin': () => { S.showPin = !S.showPin; const i = $('#pin'); i.type = S.showPin ? 'text' : 'password'; const b = $('[data-act=lihat-pin]'); b.setAttribute('aria-pressed', S.showPin); b.setAttribute('aria-label', S.showPin ? 'Sembunyikan PIN' : 'Tampilkan PIN'); },
+  'ayat-prev': () => { S.off = Math.max(-30, S.off - 1); S.amin = false; gantiAyat(); },
+  'ayat-next': () => { if (S.off < 0) { S.off++; S.amin = false; gantiAyat(); } },
+  'amin': () => { S.amin = !S.amin; gantiAyat(); if (S.amin) toast('Amin. Tuhan memberkati harimu!'); },
+  'salin-ayat': () => { const x = ayatKini(); if (x) salin('“' + x.a.teks + '” — ' + x.a.referensi, 'Ayat disalin — siap dibagikan.'); },
+  'buka': (el) => {
+    const id = el.dataset.id; S.open = S.open === id ? null : id;
+    $$('.res[aria-expanded=true]', app).forEach((b) => { b.setAttribute('aria-expanded', 'false'); const d = b.querySelector('.det'); if (d) d.remove(); });
+    if (S.open) { const k = hasilKartu(S.data.skrining[S.data.skrining.length - 1], S.data.jk).find((x) => x.id === id); el.setAttribute('aria-expanded', 'true'); el.insertAdjacentHTML('beforeend', `<div class="det up" style="animation-duration:.3s">${esc(k.k[3])}</div>`); }
+  },
+  'tip': (el) => { const id = el.dataset.id; S.tips[id] = !S.tips[id]; el.setAttribute('aria-pressed', S.tips[id]); el.closest('.tip').classList.toggle('on', S.tips[id]); const n = Object.values(S.tips).filter(Boolean).length; const p = el.closest('.card').querySelector('.tiny.muted'); if (p) p.textContent = 'Centang yang ingin kamu coba minggu ini · ' + n + ' dipilih.'; if (S.tips[id]) toast('Mantap! Kita cek bareng di SSO berikutnya.'); },
+  'metrik': (el) => { S.metric = el.dataset.id; render(true); },
+  'ajak': () => salin('Yuk ikut Sukacita Olahraga (SSO) PMKP bulan depan! Olahraga bareng + cek kesehatan gratis.', 'Ajakan disalin. Kirim ke temanmu!'),
+  'edu': (el) => { S.eduCat = el.dataset.id; render(true); },
+  'keluar': () => keluarPeserta(),
+  'keluar-petugas': () => keluarPetugas(),
+  'tab': (el) => { S.tab = el.dataset.id; S.formTambah = false; render(); },
+  'form-tambah': () => { S.formTambah = !S.formTambah; $('#tab').innerHTML = tPeserta(); const n = $('#nm'); if (n) n.focus(); },
+  'ke-skrining': (el) => { tutupModal(); S.pilih = el.dataset.id; S.tab = 'skrining'; render(); },
+  'tutup': () => tutupModal(),
+  'salin': (el) => salin(el.dataset.teks, 'Disalin.'),
+  'detail': async (el) => {
+    const p = S.list.find((x) => x.id === el.dataset.id); if (!p) return;
+    modal(`<h2>${esc(p.nama_lengkap)}</h2><p class="small muted">Memuat riwayat…</p>`);
+    try {
+      const r = await api.riwayat(p.id);
+      modal(`<div class="row between"><div><h2>${esc(p.nama_lengkap)}</h2><p class="small muted"><span class="kode">${esc(p.kode)}</span> · ${p.jenis_kelamin === 'P' ? 'Perempuan' : 'Laki-laki'}${p.terkunci ? ' · <b style="color:var(--bad)">login terkunci</b>' : ''}</p></div><button class="iconbtn" data-act="tutup" aria-label="Tutup">✕</button></div>
+      ${r.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Tanggal</th><th class="num">Tensi</th><th class="num">Nadi</th><th class="num">IMT</th><th class="num">LP</th><th>Status</th></tr></thead><tbody>${r.map((s) => `<tr><td>${esc(fmtTgl(s.tanggal))}</td><td class="num">${esc(s.sistolik)}/${esc(s.diastolik)}</td><td class="num">${esc(s.nadi ?? '–')}</td><td class="num">${esc(angka(imtDari(s), 1))}</td><td class="num">${esc(angka(s.lingkar_pinggang_cm, 0))}</td><td>${esc(s.status_olahraga)}${s.parq_ada_ya ? ' · PAR-Q+' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Belum ada riwayat skrining.</p>'}
+      <div class="row wrapx"><button class="btn" data-act="ke-skrining" data-id="${esc(p.id)}">Input skrining</button><button class="btn ghost" data-act="reset-pin" data-id="${esc(p.id)}">Atur ulang PIN</button>
+      ${S.admin.peran === 'admin' ? `<button class="btn danger" data-act="hapus-tanya" data-id="${esc(p.id)}">Hapus peserta</button>` : ''}</div>`);
+    } catch (e) { modal(`<p class="err">${esc(e.message)}</p><button class="btn ghost" data-act="tutup">Tutup</button>`); }
+  },
+  'reset-pin': async (el) => { const p = S.list.find((x) => x.id === el.dataset.id); sibuk(el, true); try { const r = await api.resetPin(p.id); kartuKode(p.nama_lengkap, p.kode, r.pin, 'PIN baru dibuat'); S.list = await api.daftarPeserta(S.cari); } catch (e) { toast(e.message); sibuk(el, false); } },
+  'hapus-tanya': (el) => { const p = S.list.find((x) => x.id === el.dataset.id); modal(`<h2>Hapus ${esc(p.nama_lengkap)}?</h2><p class="muted">Semua riwayat skrining dan jawaban kuesioner peserta ini ikut terhapus permanen. Lakukan hanya atas permintaan peserta.</p><div class="row wrapx"><button class="btn danger" data-act="hapus" data-id="${esc(p.id)}">Ya, hapus permanen</button><button class="btn ghost" data-act="tutup">Batal</button></div>`); },
+  'hapus': async (el) => { sibuk(el, true, 'Menghapus…'); try { await api.hapusPeserta(el.dataset.id); tutupModal(); toast('Peserta dan datanya sudah dihapus.'); muatTab(); } catch (e) { toast(e.message); sibuk(el, false); } },
+  'hapus-ayat': async (el) => { sibuk(el, true, '…'); try { await api.hapusAyat(Number(el.dataset.id)); S.ayat = await api.ayat(); muatTab(); toast('Ayat dihapus.'); } catch (e) { toast(e.message); sibuk(el, false); } }
+};
+app.addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (!el || el.disabled) return; if (el.tagName === 'A') return; e.preventDefault(); const f = AKSI[el.dataset.act]; if (f) f(el); });
+$('#modal').addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (!el || el.disabled) return; e.preventDefault(); const f = AKSI[el.dataset.act]; if (f) f(el); });
+
+let cariTimer;
+app.addEventListener('input', (e) => {
+  if (e.target.dataset.input === 'cari') { clearTimeout(cariTimer); const v = e.target.value; cariTimer = setTimeout(async () => { S.cari = v.trim().slice(0, 60); try { S.list = await api.daftarPeserta(S.cari); const pos = e.target.selectionStart; $('#tab').innerHTML = tPeserta(); const c = $('#cari'); c.focus(); c.setSelectionRange(pos, pos); } catch (er) { toast(er.message); } }, 350); }
+  if (e.target.closest('form[data-form=skrining]')) pratinjau();
+  if (e.target.id === 'pin') e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+});
+app.addEventListener('change', (e) => { if (e.target.closest('form[data-form=skrining]')) pratinjau(); });
+
+const FORM = {
+  async masuk(f, btn) {
+    const kode = f.elements.kode.value.trim(), pin = f.elements.pin.value.trim();
+    if (!kode || !/^\d{6}$/.test(pin)) return salah(f, 'Isi kode peserta dan PIN 6 angka.');
+    sibuk(btn, true, 'Memeriksa…');
+    const r = await api.pesertaLogin(kode, pin);
+    if (!r || !r.ok) { sibuk(btn, false); f.elements.pin.value = ''; return salah(f, (r && r.pesan) || 'Kode atau PIN salah.'); }
+    S.token = r.token; S.data = null; S.off = 0; S.amin = false; store.set('sso_t', r.token);
+    toast('Selamat datang, ' + namaDepan(r.nama) + '!');
+    ke('beranda');
+  },
+  async kuesioner(f, btn) {
+    const n = (k) => f.elements[k].value === '' ? null : Number(f.elements[k].value);
+    const rv = f.querySelector('input[name=merokok_vape]:checked');
+    const d = { tidur_jam: n('tidur_jam'), olahraga_hari: n('olahraga_hari'), minuman_manis: n('minuman_manis'), duduk_jam: n('duduk_jam'), merokok_vape: rv ? rv.value === 'true' : null };
+    const ok = d.tidur_jam !== null && d.tidur_jam >= 0 && d.tidur_jam <= 16 && d.olahraga_hari !== null && d.olahraga_hari >= 0 && d.olahraga_hari <= 7 && d.minuman_manis !== null && d.minuman_manis >= 0 && d.minuman_manis <= 20 && d.duduk_jam !== null && d.duduk_jam >= 0 && d.duduk_jam <= 24 && d.merokok_vape !== null;
+    if (!ok) return salah(f, 'Lengkapi semua jawaban dengan angka yang wajar.');
+    d.olahraga_hari = Math.round(d.olahraga_hari); d.minuman_manis = Math.round(d.minuman_manis); d.duduk_jam = Math.round(d.duduk_jam);
+    sibuk(btn, true, 'Menyimpan…');
+    const r = await api.pesertaSimpanKuesioner(S.token, d);
+    if (!r || !r.ok) { sibuk(btn, false); return salah(f, (r && r.pesan) || 'Gagal menyimpan.'); }
+    S.data.kuesioner = d; toast('Terima kasih! Saranmu sudah diperbarui.'); ke('beranda');
+  },
+  async 'petugas-masuk'(f, btn) {
+    const em = f.elements.email.value.trim(), pw = f.elements.password.value;
+    if (!api.demo && (!em || !pw)) return salah(f, 'Isi email dan kata sandi.');
+    sibuk(btn, true, 'Memeriksa…');
+    const r = await api.adminLogin(em, pw);
+    if (!r.ok) { sibuk(btn, false); return salah(f, r.pesan); }
+    S.admin = { nama: r.nama, peran: r.peran }; S.tab = r.peran === 'pengurus' ? 'statistik' : 'peserta';
+    toast('Halo, ' + namaDepan(r.nama) + '. Selamat melayani!'); render();
+  },
+  async tambah(f, btn) {
+    const nama = f.elements.nama.value.replace(/\s+/g, ' ').trim(); const jk = (f.querySelector('input[name=jk]:checked') || {}).value; const setuju = f.elements.setuju.checked;
+    if (nama.length < 2) return salah(f, 'Isi nama lengkap peserta.');
+    if (!jk) return salah(f, 'Pilih jenis kelamin.');
+    if (!setuju) return salah(f, 'Centang persetujuan peserta terlebih dahulu.');
+    sibuk(btn, true, 'Membuat kode…');
+    const r = await api.tambahPeserta(nama, jk, true);
+    S.formTambah = false; S.cari = ''; S.list = await api.daftarPeserta('');
+    $('#tab').innerHTML = tPeserta();
+    kartuKode(nama, r.kode, r.pin, 'Peserta terdaftar');
+  },
+  async skrining(f, btn) {
+    const id = f.elements.peserta.value; const d = bacaSkrining(f);
+    if (!id) return salah(f, 'Pilih peserta dulu.');
+    if (!d.sistolik || !d.diastolik) return salah(f, 'Isi minimal satu pengukuran tensi (sistolik & diastolik).');
+    if (d.sistolik <= d.diastolik) return salah(f, 'Sistolik harus lebih besar dari diastolik. Periksa kembali.');
+    if (!d.status_olahraga) return salah(f, 'Pilih keputusan status olahraga.');
+    if (d.tanggal > isoLokal()) return salah(f, 'Tanggal tidak boleh di masa depan.');
+    sibuk(btn, true, 'Menyimpan…');
+    await api.simpanSkrining(id, d);
+    const p = S.list.find((x) => x.id === id);
+    toast('Hasil ' + (p ? namaDepan(p.nama_lengkap) : 'peserta') + ' tersimpan. Peserta bisa melihatnya sekarang.');
+    S.pilih = ''; S.list = await api.daftarPeserta(''); $('#tab').innerHTML = tSkrining(); pratinjau(); window.scrollTo(0, 0);
+  },
+  async ayat(f, btn) {
+    const t = f.elements.teks.value.trim(), r = f.elements.ref.value.trim();
+    if (t.length < 5 || r.length < 3) return salah(f, 'Isi teks ayat dan referensinya.');
+    sibuk(btn, true, 'Menyimpan…');
+    await api.tambahAyat(t, r); S.ayat = await api.ayat(); toast('Ayat ditambahkan.'); muatTab();
+  }
+};
+app.addEventListener('submit', async (e) => {
+  const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault();
+  const btn = f.querySelector('button[type=submit]'); salah(f, '');
+  try { await FORM[f.dataset.form](f, btn); } catch (er) { sibuk(btn, false); salah(f, er.message || 'Terjadi kesalahan. Coba lagi.'); }
+});
+
+/* =====================================================================
+   MULAI
+   ===================================================================== */
+(async () => {
+  if (api.demo) $('#demo').hidden = false;
+  try { S.ayat = await api.ayat(); } catch (e) { S.ayat = []; }
+  try { const a = await api.adminSesi(); if (a) S.admin = a; } catch (e) { /* belum login */ }
+  render();
+})();
+}

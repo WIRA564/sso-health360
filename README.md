@@ -1,0 +1,63 @@
+# SSO Health360
+
+Website skrining kesehatan **Sukacita Olahraga (SSO) · Bidang Minat & Bakat PMKP UNDIP**.
+Peserta masuk dengan kode + PIN untuk melihat hasil cek kesehatan, ayat harian, saran pribadi, dan perjalanan sehatnya. Petugas mendaftarkan peserta dan mencatat hasil skrining.
+
+- **Website:** dibangun otomatis ke GitHub Pages setiap ada perubahan di branch `main`.
+- **Database:** Supabase (PostgreSQL) dengan Row Level Security — proyek `sso-health360`.
+- **Halaman petugas:** `alamat-website/#petugas`
+
+## Struktur
+
+| Path | Isi |
+|---|---|
+| `index.html` | Tampilan & gaya |
+| `app.js` | Logika aplikasi (peserta & petugas) |
+| `config.js` | Alamat Supabase + pengaturan (pedoman IMT, menit logout otomatis) |
+| `supabase/migrations/` | Riwayat perubahan database, berurutan menurut tanggal |
+| `.github/workflows/deploy.yml` | Deploy otomatis ke GitHub Pages |
+
+## Cara mengubah website
+
+1. Buka file di GitHub → ikon pensil (**Edit**) → ubah → **Commit changes**.
+2. Tunggu ±1 menit. Tab **Actions** menampilkan centang hijau = website sudah diperbarui.
+3. Kalau ada yang rusak: buka **Commits**, pilih versi sebelumnya, lalu **Revert**.
+
+Contoh perubahan mudah:
+- Ganti pedoman IMT → `config.js`, baris `pedomanIMT`.
+- Ubah materi edukasi → `app.js`, cari `const EDU`.
+- Ubah teks renungan/doa → `app.js`, cari `Renungan`.
+- Ayat harian **tidak perlu diubah di kode**; kelola di halaman petugas → tab *Ayat harian*.
+
+## Cara mengubah database
+
+Buat file baru di `supabase/migrations/` dengan nama `TAHUNBULANTANGGALJAMMENIT00_keterangan.sql`, lalu jalankan isinya di Supabase → **SQL Editor**. Jangan mengedit file migrasi lama, supaya riwayat perubahan tetap rapi.
+
+## Mendaftarkan admin pertama
+
+1. Supabase → **Authentication → Users → Add user** (isi email & kata sandi sendiri, centang *Auto Confirm*).
+2. Supabase → **SQL Editor**, jalankan (ganti email):
+
+```sql
+insert into public.petugas(user_id, nama, peran)
+select id, 'Wira Perdana Sibarani', 'admin' from auth.users
+where email = 'email-anda@contoh.com';
+```
+
+Peran lain: `petugas` (input skrining) dan `pengurus` (hanya statistik).
+
+## Memantau
+
+- **Data & aktivitas:** halaman petugas → tab *Statistik*, atau Supabase → **Table Editor**.
+- **Jejak audit:** Supabase → Table Editor → `log_audit` (siapa menambah/mengubah/menghapus apa).
+- **Status deploy:** tab **Actions** di GitHub.
+
+## Keamanan (ringkas)
+
+- RLS aktif di semua tabel; browser hanya bisa memanggil fungsi yang memeriksa peran.
+- PIN di-hash bcrypt; login terkunci 15 menit setelah 5 kali salah; sesi peserta 2 jam.
+- Kunci di `config.js` adalah **anon key** yang memang publik. **Jangan pernah** menaruh `service_role` key di repo ini.
+- Sign-up publik Supabase harus **dimatikan**; akun petugas dibuat oleh admin.
+- Hasil skrining bukan diagnosis; status olahraga diputuskan petugas sesuai SOP.
+
+Ayat: Alkitab Terjemahan Baru © LAI.

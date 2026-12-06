@@ -1,0 +1,40 @@
+name: Online-kan website (GitHub Pages)
+
+# Berjalan otomatis setiap ada perubahan di branch main,
+# atau manual dari tab Actions → "Run workflow".
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Hanya file website yang di-online-kan; folder supabase/ tidak ikut.
+      - name: Siapkan file website
+        run: |
+          mkdir _site
+          cp index.html app.js config.js _site/
+          touch _site/.nojekyll
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
