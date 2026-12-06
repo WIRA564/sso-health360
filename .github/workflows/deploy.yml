@@ -31,6 +31,7 @@ jobs:
           mkdir _site
           cp index.html app.js config.js _site/
           cp -r vendor _site/vendor
+          mkdir -p _site/unduh && cp -r ekstensi-wa /tmp/sso-wa-pengirim && (cd /tmp && zip -qr "$GITHUB_WORKSPACE/_site/unduh/sso-wa-pengirim.zip" sso-wa-pengirim)
           touch _site/.nojekyll
           # Paksa browser memuat versi terbaru setiap deploy (hindari cache lama)
           V="${GITHUB_SHA::8}"

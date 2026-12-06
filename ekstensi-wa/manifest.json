@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "SSO WA Pengirim",
+  "short_name": "SSO WA",
+  "version": "1.0.0",
+  "description": "Kirim pengingat SSO Health360 lewat WhatsApp Web milikmu, satu per satu dengan nama masing-masing dan jeda acak.",
+  "icons": { "16": "ikon16.png", "32": "ikon32.png", "48": "ikon48.png", "128": "ikon128.png" },
+  "action": { "default_title": "SSO WA Pengirim", "default_popup": "popup.html", "default_icon": { "16": "ikon16.png", "32": "ikon32.png" } },
+  "background": { "service_worker": "latar.js" },
+  "permissions": ["storage"],
+  "host_permissions": ["https://web.whatsapp.com/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://wira564.github.io/sso-health360/*", "http://localhost:8765/*"],
+      "js": ["jembatan.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://web.whatsapp.com/*"],
+      "js": ["wa.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

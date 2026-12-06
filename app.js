@@ -2498,8 +2498,9 @@ function htmlWa() {
       <div class="row wrapx" style="gap:6px;margin-top:6px">${['{nama}', '{judul}', '{tanggal}', '{jam}', '{lokasi}', '{maps}', '{link}'].map((k) => `<button type="button" class="chip mini" data-act="wa-sisip" data-id="${k}">${k}</button>`).join('')}</div></div>
     <div id="waPv">${pratinjauWa()}</div>
     <div class="wastat" id="waStat">${w.gateway === null ? 'Memeriksa WA otomatis…' : w.gateway && w.gateway.tersambung ? `🟢 WA otomatis tersambung (+${esc(w.gateway.nomor || '')})${w.gateway.kuota != null ? ' · kuota ' + esc(w.gateway.kuota) : ''}` : w.gateway && w.gateway.status === 'ok' ? '🔴 Perangkat WA di Fonnte terputus. Buka fonnte.com lalu scan ulang QR.' : '⚪ WA otomatis belum diaktifkan. Gunakan “Kirim satu-satu” (gratis), atau aktifkan Fonnte (lihat README).'}</div>
-    <div class="row wrapx" style="gap:8px"><button class="btn" data-act="wa-manual">📲 Kirim satu-satu (${penerimaWa().filter((p) => p.no_wa).length})</button><button class="btn ghost" data-act="wa-otomatis" ${w.gateway && w.gateway.tersambung ? '' : 'disabled'}>🤖 Kirim otomatis semua</button></div>
-    <p class="tiny muted">Satu-satu: WhatsApp-mu terbuka dengan pesan siap kirim, tinggal tekan Kirim lalu kembali ke sini untuk orang berikutnya. Otomatis: dikirim dari nomormu lewat Fonnte dengan jeda acak 8–20 detik per orang.</p>`;
+    <div class="row wrapx" style="gap:8px">${EXT ? `<button class="btn" data-act="wa-ekstensi">🧩 Otomatis via WhatsApp Web (${penerimaWa().filter((p) => p.no_wa).length})</button>` : ''}<button class="btn ${EXT ? 'ghost' : ''}" data-act="wa-manual">📲 Kirim satu-satu (${penerimaWa().filter((p) => p.no_wa).length})</button>${w.gateway && w.gateway.tersambung ? '<button class="btn ghost" data-act="wa-otomatis">🤖 Otomatis via Fonnte</button>' : ''}</div>
+    ${EXT ? '' : '<button type="button" class="linkbtn small" data-act="wa-pasang" style="align-self:flex-start">🧩 Ingin kirim otomatis gratis dengan nama masing-masing? Pasang ekstensi Chrome “SSO WA Pengirim” →</button>'}
+    <p class="tiny muted">${EXT ? 'Otomatis: dikirim dari WhatsApp Web-mu satu per satu dengan jeda acak 10–25 detik (aman). ' : ''}Satu-satu: WhatsApp-mu terbuka dengan pesan siap kirim, tinggal tekan Kirim lalu kembali ke sini.</p>`;
 }
 function htmlAntreWa() {
   const w = S.wa, a = w.antre, n = a.list.length;
@@ -2514,11 +2515,12 @@ function htmlAntreWa() {
     <p class="tiny muted">Setelah menekan Kirim di WhatsApp, kembali ke tab ini; orang berikutnya otomatis disiapkan.</p>`;
 }
 function segarPenerima() { const b = $('#waPen'); if (!b) return; const l = $('.walist', b), st = l ? l.scrollTop : 0; b.innerHTML = htmlPenerima(); const l2 = $('.walist', b); if (l2) l2.scrollTop = st; }
-function gambarWa() { const m = $('#modal'); if (!m || m.hidden || !S.wa) return; const d = m.querySelector('[role=dialog]'); if (d) d.innerHTML = S.wa.antre ? htmlAntreWa() : htmlWa(); }
+function gambarWa() { const m = $('#modal'); if (!m || m.hidden || !S.wa) return; const d = m.querySelector('[role=dialog]'); if (d) d.innerHTML = S.ext ? htmlExt() : S.wa.pasang ? htmlPasangExt() : S.wa.antre ? htmlAntreWa() : htmlWa(); }
 async function bukaWa(id) {
   const x = id ? S.infoAdm.find((y) => String(y.id) === String(id)) : null;
   S.wa = { info: x, filter: x && (x.dibaca || 0) > 0 ? 'belum' : 'semua', pilih: new Set(), cari: '', pesan: templatWa(x), gateway: null, antre: null };
-  modal(htmlWa()); $('#modal').classList.add('lebar');
+  if (S.ext && !S.ext.berjalan) S.ext = null;
+  modal(S.ext ? htmlExt() : htmlWa()); $('#modal').classList.add('lebar');
   try { const r = await api.kirimWa({ aksi: 'status' }); S.wa.gateway = r || { status: 'belum_aktif' }; } catch (e) { S.wa.gateway = { status: 'error' }; }
   if (!S.wa.antre) { const m = htmlWa().match(/<div class="wastat" id="waStat">([\s\S]*?)<\/div>/); const st = $('#waStat'); if (st && m) st.innerHTML = m[1]; const b = $('[data-act=wa-otomatis]'); if (b) b.disabled = !(S.wa.gateway && S.wa.gateway.tersambung); }
 }
@@ -2599,14 +2601,14 @@ Object.assign(AKSI, {
       const t = $('#waP'); if (t) t.value = w.pesan; $('#waPv').innerHTML = pratinjauWa();
     } catch (e) { toast(e.message); } finally { sibuk(el, false); }
   },
-  'wa-manual': () => { const L = penerimaWa().filter((p) => p.no_wa); if (!L.length) return toast('Belum ada penerima dengan nomor WhatsApp.'); if ((S.wa.pesan || '').trim().length < 5) return toast('Isi pesannya dulu.'); S.wa.antre = { list: L, i: 0, dibuka: 0, lewat: 0 }; gambarWa(); },
+  'wa-manual': () => { const L = penerimaWa().filter((p) => p.no_wa); if (!L.length) return toast('Belum ada penerima dengan nomor WhatsApp.'); if ((S.wa.pesan || '').trim().length < 5 || S.wa.pesan.includes('…tulis pesanmu di sini…')) return toast('Isi pesannya dulu (ganti tulisan “…tulis pesanmu di sini…”).'); S.wa.antre = { list: L, i: 0, dibuka: 0, lewat: 0 }; gambarWa(); },
   'wa-lewati': () => { const q = S.wa.antre; q.lewat++; q.i++; if (q.i >= q.list.length) api.catatWa(S.wa.info && S.wa.info.id, q.dibuka, 'manual'); gambarWa(); },
   'wa-mundur': () => { const q = S.wa.antre; q.i = Math.max(0, q.i - 1); gambarWa(); },
   'wa-selesai': () => { const q = S.wa.antre; if (q.dibuka) api.catatWa(S.wa.info && S.wa.info.id, q.dibuka, 'manual'); q.i = q.list.length; gambarWa(); },
-  'wa-kembali-edit': () => { S.wa.antre = null; gambarWa(); },
+  'wa-kembali-edit': () => { S.wa.antre = null; S.wa.pasang = false; gambarWa(); },
   'wa-otomatis': async (el) => {
     const w = S.wa, L = penerimaWa().filter((p) => p.no_wa); if (!L.length) return toast('Belum ada penerima dengan nomor WhatsApp.');
-    const pesan = isiUmum(w.pesan, w.info).trim(); if (pesan.length < 5) return toast('Isi pesannya dulu.');
+    const pesan = isiUmum(w.pesan, w.info).trim(); if (pesan.length < 5 || pesan.includes('…tulis pesanmu di sini…')) return toast('Isi pesannya dulu.');
     if (!confirm('Kirim pesan ini ke ' + L.length + ' orang dari nomor WhatsApp-mu? Pesan dikirim bertahap (±' + Math.ceil((L.length * 14) / 60) + ' menit).')) return;
     sibuk(el, true, 'Mengirim…');
     try { const r = await api.kirimWa({ aksi: 'kirim', peserta_ids: L.map((p) => p.id), pesan, pengumuman_id: w.info ? w.info.id : null });
@@ -2659,6 +2661,65 @@ function kartuWaProfil(d) {
     <div class="row wrapx" style="gap:8px"><button class="btn" type="submit">${d.no_wa ? 'Simpan perubahan' : 'Simpan nomor'}</button>${d.no_wa ? '<button type="button" class="btn ghost" data-act="hapus-wa">Hapus nomor</button>' : ''}</div>
   </form>`;
 }
+
+/* ---------- Ekstensi Chrome "SSO WA Pengirim" (kirim otomatis lewat WhatsApp Web) ---------- */
+let EXT = document.documentElement.dataset.ssoWa || null;
+S.ext = null; // { total, i, hasil[], berjalan, pesan, sukses }
+const URL_EKSTENSI = new URL('unduh/sso-wa-pengirim.zip', location.href.split('#')[0]).href;
+window.addEventListener('message', (e) => {
+  if (e.source !== window || e.origin !== location.origin || !e.data || !e.data.dariEkstensi) return;
+  const d = e.data;
+  if (d.type === 'SSO_WA_SIAP') { EXT = d.versi || '1'; if (S.wa && !S.wa.antre && !S.ext) gambarWa(); }
+  else if (d.type === 'SSO_WA_TERIMA') { if (!d.ok) { S.ext = null; toast(d.pesan || 'Ekstensi menolak permintaan.'); gambarWa(); } }
+  else if (d.type === 'SSO_WA_PROGRES' && S.ext) {
+    Object.assign(S.ext, { i: d.i, total: d.total, berjalan: d.berjalan });
+    if (d.hasil && !S.ext.hasil.some((h) => h.no === d.hasil.no && S.ext.hasil.length >= d.i)) S.ext.hasil.push(d.hasil);
+    if (d.sedang) S.ext.sedang = d.sedang;
+    if (d.selesai) { S.ext.berjalan = false; S.ext.sukses = d.sukses; getar(20); if (d.sukses) { api.catatWa(S.ext.pid, d.sukses, 'ekstensi'); konfeti(); } }
+    gambarWa();
+  }
+});
+function htmlExt() {
+  const x = S.ext, pct = x.total ? Math.round((x.i / x.total) * 100) : 0, gagal = x.hasil.filter((h) => !h.ok);
+  const sisaMenit = x.berjalan ? Math.max(1, Math.ceil(((x.total - x.i) * 30) / 60)) : 0;
+  return `<div class="row between"><h2>🧩 Kirim otomatis via WhatsApp Web</h2>${x.berjalan ? '' : '<button class="iconbtn" data-act="tutup" aria-label="Tutup">✕</button>'}</div>
+    <div class="prog"><i style="width:${pct}%"></i></div>
+    <p class="small">${x.berjalan ? `<b>Mengirim ${x.i}/${x.total}</b>${x.sedang ? ' · sedang: ' + esc(x.sedang) : ''} · perkiraan ±${sisaMenit} menit lagi` : `<b>${x.sukses || 0} dari ${x.total} pesan terkirim</b>${gagal.length ? ' · ' + gagal.length + ' gagal' : ' 🎉'}`}</p>
+    <div class="walist">${x.hasil.slice().reverse().map((h) => `<div class="warow"><span>${esc(h.nama)}</span><span class="tiny" style="color:${h.ok ? 'var(--ok)' : 'var(--bad)'}">${h.ok ? '✓ terkirim' : '✕ ' + esc(h.alasan)}</span></div>`).join('') || '<p class="small muted" style="padding:10px">Menyiapkan tab WhatsApp Web…</p>'}</div>
+    ${x.berjalan ? '<p class="tiny muted">Jangan tutup tab WhatsApp Web. Kamu boleh menutup jendela ini atau membuka tab lain; progres juga terlihat di ikon ekstensi.</p><button class="btn danger" data-act="wa-ext-stop">Hentikan pengiriman</button>' : `<div class="row wrapx" style="gap:8px">${gagal.length ? '<button class="btn sm ghost" data-act="wa-ext-ulang">Kirim ulang yang gagal</button>' : ''}<button class="btn sm" data-act="tutup">Selesai</button></div>`}`;
+}
+function htmlPasangExt() {
+  return `<div class="row between"><h2>🧩 Pasang “SSO WA Pengirim”</h2><button class="iconbtn" data-act="tutup" aria-label="Tutup">✕</button></div>
+    <p class="small">Ekstensi gratis untuk Chrome/Edge di laptop. Pesan dikirim dari <b>WhatsApp Web milikmu</b> satu per satu dengan nama masing-masing dan jeda acak 10–25 detik.</p>
+    <ol class="small" style="padding-left:18px;display:flex;flex-direction:column;gap:6px;margin:0">
+      <li><a class="btn sm" href="${esc(URL_EKSTENSI)}" download>⬇ Unduh ekstensi (.zip)</a> lalu <b>ekstrak</b> (klik kanan › Extract All).</li>
+      <li>Buka <b>chrome://extensions</b> di tab baru (ketik di kolom alamat).</li>
+      <li>Nyalakan <b>Developer mode</b> (kanan atas).</li>
+      <li>Klik <b>Load unpacked</b> › pilih folder hasil ekstrak <b>sso-wa-pengirim</b>.</li>
+      <li>Buka <b>web.whatsapp.com</b> dan login (scan QR dari HP-mu).</li>
+      <li>Muat ulang halaman petugas ini. Tombol “Otomatis via WhatsApp Web” akan muncul.</li>
+    </ol>
+    <p class="tiny muted">Tips aman: kirim hanya ke anggota sendiri, maksimal ±250 pesan per hari (ekstensi membatasi otomatis), dan sebaiknya anggota sudah menyimpan nomormu. Ini cara tidak resmi; nomor yang dipakai berlebihan bisa dibatasi WhatsApp.</p>
+    <button class="btn ghost" data-act="wa-kembali-edit">← Kembali ke pesan</button>`;
+}
+function mulaiExt(list, pid) {
+  const w = S.wa;
+  const antrean = list.map((p) => ({ no: p.no_wa, nama: p.nama_lengkap, teks: isiPribadi(isiUmum(w.pesan, w.info), p) }));
+  S.ext = { total: antrean.length, i: 0, hasil: [], berjalan: true, pid, sukses: 0, daftar: list };
+  window.postMessage({ type: 'SSO_WA_KIRIM', antrean, jeda: [10, 25], label: w.info ? w.info.judul : 'Pesan WA' }, location.origin);
+  gambarWa();
+}
+Object.assign(AKSI, {
+  'wa-ekstensi': () => {
+    const L = penerimaWa().filter((p) => p.no_wa); if (!L.length) return toast('Belum ada penerima dengan nomor WhatsApp.');
+    if ((S.wa.pesan || '').trim().length < 5 || S.wa.pesan.includes('…tulis pesanmu di sini…')) return toast('Isi pesannya dulu (ganti tulisan “…tulis pesanmu di sini…”).');
+    if (!confirm('Kirim ke ' + L.length + ' orang lewat WhatsApp Web-mu? Pastikan WhatsApp Web sudah login di Chrome ini. Perkiraan waktu ±' + Math.ceil((L.length * 30) / 60) + ' menit.')) return;
+    mulaiExt(L, S.wa.info ? S.wa.info.id : null);
+  },
+  'wa-ext-stop': () => { window.postMessage({ type: 'SSO_WA_BERHENTI' }, location.origin); toast('Menghentikan setelah pesan yang sedang diproses…'); },
+  'wa-ext-ulang': () => { const x = S.ext; const gagalNo = new Set(x.hasil.filter((h) => !h.ok).map((h) => h.no)); const L = (x.daftar || []).filter((p) => gagalNo.has(p.no_wa)); if (!L.length) return; mulaiExt(L, x.pid); },
+  'wa-pasang': () => { S.wa.pasang = true; gambarWa(); }
+});
 
 /* =====================================================================
    MULAI
