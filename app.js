@@ -49,6 +49,11 @@ const I = {
   star: (on, sz = 30) => `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.7 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 2.9 1.1-6.3L2.9 9.4l6.3-.9z" fill="${on ? '#F5B300' : 'none'}" stroke="${on ? '#F5B300' : 'currentColor'}" stroke-width="1.6" stroke-linejoin="round"/></svg>`,
   vote: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M6 20V10l6-6 6 6v10"/><path d="M9.5 13.5l1.8 1.8 3.4-3.6"/></svg>',
   x: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  img: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>',
+  play: '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="rgba(0,0,0,.45)"/><path d="M10 8l6 4-6 4z" fill="#fff"/></svg>',
+  dl: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+  kiri: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+  kanan: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
   user: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
   cam: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>',
   pdf: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M12 11v6M9 14l3 3 3-3"/></svg>',
@@ -73,6 +78,9 @@ function supaApi() {
     }
     return data;
   };
+  const fnGaleri = (body, jwt) => fetch(CFG.supabaseUrl.replace(/\/$/, '') + '/functions/v1/galeri', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.supabaseAnonKey, Authorization: 'Bearer ' + (jwt || CFG.supabaseAnonKey) }, body: JSON.stringify(body)
+  }).catch(() => { throw new Error('Gagal terhubung ke server. Periksa internet lalu coba lagi.'); });
   const fungsi = (body, jwt) => fetch(CFG.supabaseUrl.replace(/\/$/, '') + '/functions/v1/kirim-hasil', {
     method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.supabaseAnonKey, Authorization: 'Bearer ' + (jwt || CFG.supabaseAnonKey) }, body: JSON.stringify(body)
   }).catch(() => { throw new Error('Gagal terhubung ke server. Periksa internet lalu coba lagi.'); });
@@ -128,6 +136,24 @@ function supaApi() {
     hapusPolling: (id) => rpc('admin_hapus_polling', { p_id: id }),
     hasilPolling: () => rpc('admin_hasil_polling'),
     ulasan: () => rpc('admin_ulasan'),
+    absenCepat: (k, ids) => rpc('admin_absen_cepat', { p_kegiatan: k, p_hadir: ids }),
+    tambahDok: (d) => rpc('admin_tambah_dok', { p_kegiatan: d.kegiatan, p_path: d.path, p_pratinjau: d.pratinjau, p_jenis: d.jenis, p_nama: d.nama, p_mime: d.mime, p_ukuran: d.ukuran, p_lebar: d.lebar || null, p_tinggi: d.tinggi || null, p_ket: d.ket || null }),
+    ubahKetDok: (id, ket) => rpc('admin_ubah_ket_dok', { p_id: id, p_ket: ket || null }),
+    async hapusDok(id) { const r = await rpc('admin_hapus_dok', { p_id: id }); try { await sb.storage.from('dokumentasi').remove(r.paths || []); } catch (e) { /* dibersihkan lewat dok_yatim */ } },
+    async bersihkanYatim() { const y = await rpc('admin_dok_yatim'); if (y && y.length) await sb.storage.from('dokumentasi').remove(y); },
+    async galeriPeserta(t) { const r = await fnGaleri({ mode: 'peserta', token: t }); return r.json().catch(() => ({ ok: false, pesan: 'Galeri belum bisa dimuat.' })); },
+    async galeriPetugas() { const { data } = await sb.auth.getSession(); const r = await fnGaleri({ mode: 'petugas' }, data && data.session && data.session.access_token); return r.json().catch(() => ({ ok: false })); },
+    async unggah(path, file, onProgres) {
+      const { data } = await sb.auth.getSession(); const jwt = data && data.session && data.session.access_token; if (!jwt) throw new Error('Sesi petugas berakhir. Masuk lagi.');
+      const url = CFG.supabaseUrl.replace(/\/$/, '') + '/storage/v1/object/dokumentasi/' + path.split('/').map(encodeURIComponent).join('/');
+      await new Promise((res, rej) => {
+        const x = new XMLHttpRequest(); x.open('POST', url);
+        x.setRequestHeader('Authorization', 'Bearer ' + jwt); x.setRequestHeader('apikey', CFG.supabaseAnonKey); x.setRequestHeader('x-upsert', 'false'); x.setRequestHeader('Content-Type', file.type || 'application/octet-stream'); x.setRequestHeader('cache-control', 'max-age=31536000');
+        x.upload.onprogress = (e) => { if (e.lengthComputable && onProgres) onProgres(e.loaded / e.total); };
+        x.onload = () => { if (x.status >= 200 && x.status < 300) res(); else { let m = 'Unggah gagal (' + x.status + ').'; try { const j = JSON.parse(x.responseText); if (/size|large/i.test(j.message || j.error || '')) m = 'File melebihi 50 MB.'; else if (/mime|type/i.test(j.message || j.error || '')) m = 'Format file tidak didukung.'; } catch (er) { /* */ } rej(new Error(m)); } };
+        x.onerror = () => rej(new Error('Koneksi terputus saat mengunggah.')); x.send(file);
+      });
+    },
     resetPin: (id) => rpc('admin_reset_pin', { p_peserta: id }),
     hapusPeserta: (id) => rpc('admin_hapus_peserta', { p_peserta: id }),
     simpanSkrining: (id, d) => rpc('admin_simpan_skrining', { p_peserta: id, p_data: d }),
@@ -172,6 +198,17 @@ function demoApi() {
   [['p2', 5, 'Seru! Tambah games kelompok', false], ['p4', 4, 'Airnya kurang, mohon disiapkan lebih banyak', true]].forEach(([pp, b, kr, an]) => db.ulasan.push({ k: 100, p: pp, b, kr, an, w: new Date().toISOString() }));
   db.skrining.push({ id: uid(), peserta_id: 'p2', tanggal: tgl(0), sistolik: 112, diastolik: 72, nadi: 72, berat_kg: 52, tinggi_cm: 158, lingkar_pinggang_cm: 70, parq_ada_ya: false, status_olahraga: 'boleh', catatan_untuk_peserta: null, dibuat: '9' });
   let admin = null;
+  const contohGaleri = () => {
+    const warna = [['#0F5C4D', '#F08A4B'], ['#2F5FB3', '#9DD6C3'], ['#C2551B', '#FFD3B0'], ['#1D6B3F', '#F5B300'], ['#5B3FA0', '#F08A4B']];
+    const ket = ['Pemanasan bersama sebelum futsal', 'Cek tensi sebelum olahraga', 'Doa pembuka di lapangan', 'Badminton antarbidang', 'Foto bersama selesai SSO'];
+    const ks = db.kegiatan.filter((k) => k.tanggal <= isoLokal()).sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+    const out = [];
+    ks.forEach((k, i) => [0, 1].forEach((j) => { const w = warna[(i * 2 + j) % warna.length], n = (i * 2 + j) % ket.length;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="900"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="${w[0]}"/><stop offset="1" stop-color="${w[1]}"/></linearGradient></defs><rect width="1280" height="900" fill="url(#g)"/><circle cx="640" cy="400" r="160" fill="rgba(255,255,255,.25)"/><text x="640" y="430" font-family="sans-serif" font-size="90" text-anchor="middle" fill="#fff">SSO ${i + 1}</text></svg>`;
+      const u = 'data:image/svg+xml;base64,' + btoa(svg);
+      out.push({ id: i * 10 + j, jenis: j === 1 && i % 2 ? 'video' : 'foto', nama_file: 'dok-sso' + (i + 1) + '-' + (j + 1) + '.jpg', ukuran: 2400000 + j * 800000, keterangan: ket[n], kegiatan: { id: k.id, no: i + 1, tanggal: k.tanggal, nama: k.nama }, pratinjau: u, asli: u }); }));
+    return out.sort((a, b) => b.kegiatan.no - a.kegiatan.no);
+  };
   const rekapPol = (P) => { const sv = db.suara.filter((x) => x.pol === P.id); return { id: P.id, bulan: P.bulan, buka: P.buka, total: sv.length, jumlah: [1, 2, 3, 4].map((m) => sv.filter((x) => x.m === m).length) }; };
   const wajib = (...peran) => { if (!admin || !peran.includes(admin.peran)) throw new Error('Akses ditolak untuk akun ini.'); };
   const urut = (a, b) => (a.tanggal + a.dibuat).localeCompare(b.tanggal + b.dibuat);
@@ -258,6 +295,18 @@ function demoApi() {
       p.pin = baru; p.pin_oleh = 'peserta'; p.pin_diubah = new Date().toISOString(); Object.keys(db.sesi).forEach((k) => { if (db.sesi[k].id === id && k !== t) delete db.sesi[k]; });
       return { ok: true };
     },
+    async absenCepat(kid, ids) {
+      wajib('admin', 'petugas'); await wait(300); const set = new Set(ids || []);
+      db.peserta.forEach((p) => { const h = db.hadir.find((x) => x.k === kid && x.p === p.id); if (set.has(p.id)) { db.hadir = db.hadir.filter((x) => !(x.k === kid && x.p === p.id)); db.hadir.push({ k: kid, p: p.id, st: 'H', ket: null, src: 'petugas' }); } else if (h && h.st === 'H') db.hadir = db.hadir.filter((x) => x !== h); });
+      return { hadir: db.hadir.filter((x) => x.k === kid && x.st === 'H').length };
+    },
+    async galeriPeserta(t) { await wait(300); if (!sesiId(t)) return { ok: false, sesi: true, pesan: 'Sesi berakhir.' }; return { ok: true, berlaku: 3600, item: contohGaleri() }; },
+    async galeriPetugas() { wajib('admin', 'petugas', 'pengurus'); await wait(200); return { ok: true, berlaku: 3600, item: contohGaleri() }; },
+    async tambahDok() { throw new Error('Unggah dokumentasi hanya tersedia di versi online.'); },
+    async unggah() { throw new Error('Unggah dokumentasi hanya tersedia di versi online.'); },
+    async ubahKetDok() { await wait(); },
+    async hapusDok() { await wait(); },
+    async bersihkanYatim() {},
     async pesertaInteraksi(t) {
       await wait(200); const id = sesiId(t); if (!id) return { ok: false, pesan: 'Sesi berakhir. Silakan masuk lagi.' };
       const hari = isoLokal(), awalBln = hari.slice(0, 8) + '01';
@@ -463,7 +512,7 @@ function saranSistem(sys, dia, nadi, parq) {
 const S = {
   token: store.get('sso_t'), data: null, ayat: [], off: 0, amin: false, open: null, metric: 'td', tips: {}, showPin: false, eduCat: 'Semua',
   admin: null, tab: 'peserta', list: [], cari: '', pilih: '', stat: null, ayatAdmin: [], formTambah: false, formMassal: false, busy: false,
-  pins: null, inter: null, fabBuka: false, fabTab: null, fabPilih: null, fabBintang: null, pol: [], ul: [], keg: [], kegPilih: null, absen: [], rekap: [], absMode: 'kegiatan', absBidang: 'Semua', absCari: '', absenSaya: null, kegLihat: null
+  pins: null, inter: null, galeri: null, galeriAt: 0, slide: 0, lb: null, dokKeg: null, antre: [], fabBuka: false, fabTab: null, fabPilih: null, fabBintang: null, pol: [], ul: [], keg: [], kegPilih: null, absen: [], rekap: [], absMode: 'kegiatan', absBidang: 'Semua', absCari: '', absenSaya: null, kegLihat: null
 };
 let lastAct = Date.now();
 ['click', 'keydown', 'touchstart'].forEach((e) => document.addEventListener(e, () => { lastAct = Date.now(); }, { passive: true }));
@@ -472,6 +521,10 @@ setInterval(() => {
   if (S.token) { keluarPeserta('Kamu keluar otomatis karena tidak ada aktivitas.'); }
   else if (S.admin) { keluarPetugas('Petugas keluar otomatis karena tidak ada aktivitas.'); }
 }, 30000);
+
+app.addEventListener('dragover', (e) => { const d = e.target.closest('#drop'); if (d) { e.preventDefault(); d.classList.add('over'); } });
+app.addEventListener('dragleave', (e) => { const d = e.target.closest('#drop'); if (d) d.classList.remove('over'); });
+app.addEventListener('drop', (e) => { const d = e.target.closest('#drop'); if (!d) return; e.preventDefault(); d.classList.remove('over'); const fs = Array.from(e.dataTransfer.files || []); if (fs.length) tambahKeAntre(fs); });
 
 /* ---------- sinkron PIN otomatis di dashboard petugas (tiap 30 detik) ---------- */
 setInterval(async () => {
@@ -489,7 +542,7 @@ setInterval(async () => {
   } catch (e) { /* jaringan putus: coba lagi nanti */ }
 }, 30000);
 
-const PESERTA_VIEWS = ['beranda', 'perjalanan', 'kehadiran', 'edukasi', 'kuesioner', 'profil'];
+const PESERTA_VIEWS = ['beranda', 'perjalanan', 'kehadiran', 'edukasi', 'kuesioner', 'profil', 'galeri'];
 function rute() { return (location.hash || '#masuk').slice(1) || 'masuk'; }
 function ke(h) { if (location.hash === '#' + h) render(); else location.hash = h; }
 window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
@@ -503,7 +556,9 @@ async function render(still) {
       if (!S.data) { const d = await api.pesertaData(S.token); if (!d || !d.ok) { S.token = null; store.set('sso_t', null); toast((d && d.pesan) || 'Sesi berakhir.'); return ke('masuk'); } S.data = d; }
       if (r === 'beranda' && (!S.inter || !still)) { try { const it = await api.pesertaInteraksi(S.token); if (it && it.ok) S.inter = it; } catch (e) { /* widget opsional */ } }
       if (r === 'kehadiran' && (!S.absenSaya || !still)) { const a = await api.pesertaAbsensi(S.token); if (!a || !a.ok) { S.token = null; store.set('sso_t', null); toast((a && a.pesan) || 'Sesi berakhir.'); return ke('masuk'); } S.absenSaya = a; }
-      app.innerHTML = ({ beranda: vBeranda, perjalanan: vPerjalanan, kehadiran: vKehadiran, edukasi: vEdukasi, kuesioner: vKuesioner, profil: vProfil })[r]();
+      if ((r === 'beranda' || r === 'galeri') && (!S.galeri || Date.now() - S.galeriAt > 45 * 60000)) { try { const g = await api.galeriPeserta(S.token); if (g && g.ok) { S.galeri = g.item; S.galeriAt = Date.now(); } } catch (e) { /* galeri opsional */ } }
+      app.innerHTML = ({ beranda: vBeranda, perjalanan: vPerjalanan, kehadiran: vKehadiran, edukasi: vEdukasi, kuesioner: vKuesioner, profil: vProfil, galeri: vGaleri })[r]();
+      mulaiSlide();
       if (!still) hitungNaik();
       lengkapiFotoKecil();
     } else if (r === 'petugas') {
@@ -616,6 +671,7 @@ function vBeranda() {
   <div class="row between up"><div class="row">${LOGO(40)}<div><h1 style="font-size:22px">Hai, ${esc(namaDepan(d.nama))}!</h1><div class="tiny muted">${esc(d.nama)} · <span class="kode">${esc(d.kode)}</span></div></div></div>
     <a href="#profil" class="avlink" aria-label="Buka profil saya">${avatar(d, 42)}</a></div>
   ${d.pin_bawaan ? `<a class="pinbanner up" href="#profil" style="animation-delay:120ms">${I.lock}<span><b>Amankan akunmu:</b> kamu masih memakai PIN dari petugas. Ganti PIN agar hasil kesehatanmu hanya bisa kamu buka.</span>${I.right}</a>` : ''}
+  ${slideDok()}
   ${kartuAyat(true)}
   ${isi}
   <div class="card"><div class="row between"><h2>Langkah kecil untukmu</h2>${d.kuesioner ? '<a class="small" href="#kuesioner">Ubah jawaban</a>' : ''}</div>
@@ -834,6 +890,92 @@ function vKehadiran() {
   </div>${navPeserta('kehadiran')}`;
 }
 
+/* ---------- dokumentasi: slide otomatis, galeri, lightbox, unduh ---------- */
+const ukuranTeks = (b) => b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+const unduhUrl = (x) => x.asli + (x.asli.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(x.nama_file);
+const ketSSO = (x) => 'SSO ' + (x.kegiatan.no || '–') + ' · ' + x.kegiatan.nama + (x.kegiatan.tanggal ? ' · ' + fmtTgl(x.kegiatan.tanggal, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+function slideDok() {
+  const g = (S.galeri || []).slice(0, 12); if (!g.length) return '';
+  if (S.slide >= g.length) S.slide = 0;
+  return `<section class="slider up" style="animation-delay:100ms" aria-roledescription="carousel" aria-label="Dokumentasi kegiatan SSO">
+    <div class="sltrack" id="sltrack">${g.map((x, i) => `<button class="sl" data-act="lb-buka" data-id="${esc(x.id)}" aria-roledescription="slide" aria-label="${esc((i + 1) + ' dari ' + g.length + ': ' + ketSSO(x) + (x.keterangan ? '. ' + x.keterangan : ''))}">
+      <img src="${esc(x.pratinjau)}" alt="" ${i > 1 ? 'loading="lazy"' : ''}>${x.jenis === 'video' ? `<span class="slplay">${I.play}</span>` : ''}
+      <span class="slcap"><b>${esc('SSO ' + (x.kegiatan.no || '–') + ' · ' + x.kegiatan.nama)}</b>${x.keterangan ? `<span>${esc(x.keterangan)}</span>` : ''}</span></button>`).join('')}</div>
+    <div class="slhead"><span>${I.img} Dokumentasi SSO</span><a href="#galeri">Lihat semua (${esc((S.galeri || []).length)}) →</a></div>
+    ${g.length > 1 ? `<button class="slnav kiri" data-act="sl-geser" data-id="-1" aria-label="Sebelumnya">${I.kiri}</button><button class="slnav kanan" data-act="sl-geser" data-id="1" aria-label="Berikutnya">${I.kanan}</button>
+    <div class="sldots" role="tablist">${g.map((x, i) => `<button class="dot ${i === S.slide ? 'on' : ''}" data-act="sl-ke" data-id="${i}" aria-label="Slide ${i + 1}"></button>`).join('')}</div>` : ''}
+  </section>`;
+}
+let slideTimer = null, slideJeda = false;
+function keSlide(i, halus = true) {
+  const t = $('#sltrack', app); if (!t) return; const n = t.children.length; if (!n) return;
+  S.slide = (i + n) % n; t.scrollTo({ left: t.children[S.slide].offsetLeft - t.offsetLeft, behavior: halus && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+  $$('.sldots .dot', app).forEach((d, j) => d.classList.toggle('on', j === S.slide));
+}
+function mulaiSlide() {
+  clearInterval(slideTimer); const t = $('#sltrack', app); if (!t || t.children.length < 2) return;
+  keSlide(S.slide, false);
+  const box = t.parentElement;
+  ['pointerenter', 'focusin', 'touchstart'].forEach((ev) => box.addEventListener(ev, () => { slideJeda = true; }, { passive: true }));
+  ['pointerleave', 'focusout', 'touchend'].forEach((ev) => box.addEventListener(ev, () => { setTimeout(() => { slideJeda = false; }, ev === 'touchend' ? 4000 : 0); }, { passive: true }));
+  let tunda; t.addEventListener('scroll', () => { clearTimeout(tunda); tunda = setTimeout(() => { const i = Math.round(t.scrollLeft / t.clientWidth); if (i !== S.slide) { S.slide = i; $$('.sldots .dot', app).forEach((d, j) => d.classList.toggle('on', j === i)); } }, 120); }, { passive: true });
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  slideTimer = setInterval(() => { if (!document.body.contains(t)) return clearInterval(slideTimer); if (!slideJeda && document.visibilityState === 'visible' && !S.lb) keSlide(S.slide + 1); }, 4500);
+}
+function vGaleri() {
+  const g = S.galeri || [], grup = [];
+  g.forEach((x) => { let gr = grup.find((y) => y.k.id === x.kegiatan.id); if (!gr) { gr = { k: x.kegiatan, item: [] }; grup.push(gr); } gr.item.push(x); });
+  return `<div class="wrap">
+  <div class="up"><a class="small" href="#beranda">← Beranda</a><h1>Dokumentasi SSO</h1><p class="small muted">Foto &amp; video setiap SSO. Ketuk untuk melihat besar dan mengunduh file asli (tidak pecah).</p></div>
+  ${grup.length ? grup.map((gr, gi) => { const tot = gr.item.reduce((a, x) => a + Number(x.ukuran || 0), 0), nf = gr.item.filter((x) => x.jenis === 'foto').length, nv = gr.item.length - nf;
+    return `<section class="card up" style="animation-delay:${60 + gi * 60}ms">
+      <div class="row between wrapx"><div><div class="tiny muted" style="font-weight:700">SSO ${esc(gr.k.no || '–')}</div><h2>${esc(gr.k.nama)}</h2><div class="small muted">${gr.k.tanggal ? esc(fmtTgl(gr.k.tanggal, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) + ' · ' : ''}${nf} foto${nv ? ', ' + nv + ' video' : ''}</div></div>
+        <button class="btn sm ghost" data-act="zip" data-id="${esc(gr.k.id)}">${I.dl} Unduh semua · ${esc(ukuranTeks(tot))}</button></div>
+      <div class="grid-dok">${gr.item.map((x) => `<button class="gd" data-act="lb-buka" data-id="${esc(x.id)}" aria-label="${esc((x.jenis === 'video' ? 'Video' : 'Foto') + (x.keterangan ? ': ' + x.keterangan : ''))}"><img src="${esc(x.pratinjau)}" alt="" loading="lazy">${x.jenis === 'video' ? `<span class="slplay kecil">${I.play}</span>` : ''}</button>`).join('')}</div>
+    </section>`; }).join('') : '<div class="card up"><p class="muted">Belum ada dokumentasi. Foto &amp; video SSO akan muncul di sini setelah diunggah petugas.</p></div>'}
+  </div>${navPeserta('beranda')}`;
+}
+function lightbox() {
+  const g = S.galeri || [], i = g.findIndex((x) => x.id === S.lb); if (i < 0) { S.lb = null; return; }
+  const x = g[i]; let el = $('#lb'); if (!el) { el = document.createElement('div'); el.id = 'lb'; document.body.appendChild(el); }
+  el.className = 'lb'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Dokumentasi ' + ketSSO(x));
+  el.innerHTML = `<div class="lbtop"><span class="small">${i + 1} / ${g.length}</span><button class="iconbtn" data-act="lb-tutup" aria-label="Tutup">${I.x}</button></div>
+    <div class="lbmedia">${x.jenis === 'video' && !x.asli.startsWith('data:') ? `<video src="${esc(x.asli)}" poster="${esc(x.pratinjau)}" controls playsinline preload="metadata"></video>` : `<img src="${esc(x.pratinjau)}" data-asli="${esc(x.asli)}" alt="${esc(x.keterangan || ketSSO(x))}">`}
+      ${g.length > 1 ? `<button class="lbnav kiri" data-act="lb-geser" data-id="-1" aria-label="Sebelumnya">${I.kiri}</button><button class="lbnav kanan" data-act="lb-geser" data-id="1" aria-label="Berikutnya">${I.kanan}</button>` : ''}</div>
+    <div class="lbcap"><b>${esc(ketSSO(x))}</b>${x.keterangan ? `<p>${esc(x.keterangan)}</p>` : ''}
+      <div class="row wrapx" style="gap:8px"><a class="btn sm" href="${esc(unduhUrl(x))}" ${S.demo || x.asli.startsWith('data:') ? 'data-act="lb-demo"' : ''} rel="noopener">${I.dl} Unduh ${x.jenis === 'video' ? 'video' : 'foto'} asli · ${esc(ukuranTeks(x.ukuran))}</a><button class="btn sm ghost" data-act="zip" data-id="${esc(x.kegiatan.id)}">Unduh semua SSO ${esc(x.kegiatan.no || '')}</button></div></div>`;
+  const im = el.querySelector('img[data-asli]'); if (im) { const a = new Image(); a.onload = () => { if (im.isConnected) im.src = a.src; }; a.src = im.dataset.asli; }
+  let x0 = null; el.ontouchstart = (e) => { x0 = e.touches[0].clientX; }; el.ontouchend = (e) => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 50) { S.lb = g[(i + (dx < 0 ? 1 : -1) + g.length) % g.length].id; lightbox(); } x0 = null; };
+  document.body.style.overflow = 'hidden'; const b = el.querySelector('[data-act=lb-tutup]'); if (b) b.focus();
+}
+function tutupLightbox() { const el = $('#lb'); if (el) el.remove(); S.lb = null; document.body.style.overflow = ''; }
+let JSZipMuat = null;
+function muatJSZip() {
+  if (window.JSZip) return Promise.resolve(window.JSZip);
+  if (!JSZipMuat) JSZipMuat = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'; sc.integrity = 'sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG'; sc.crossOrigin = 'anonymous'; sc.onload = () => res(window.JSZip); sc.onerror = () => { JSZipMuat = null; rej(new Error('Gagal memuat pembuat ZIP. Periksa internet.')); }; document.head.appendChild(sc); });
+  return JSZipMuat;
+}
+async function unduhZip(kid, el) {
+  const g = (S.galeri || []).filter((x) => String(x.kegiatan.id) === String(kid)); if (!g.length) return;
+  if (g[0].asli.startsWith('data:')) return toast('Mode demo: unduhan asli tersedia di versi online.');
+  const tot = g.reduce((a, x) => a + Number(x.ukuran || 0), 0);
+  if (tot > 400 * 1048576) return toast('Total ' + ukuranTeks(tot) + ' terlalu besar untuk satu ZIP. Unduh per file dari tampilan besar, ya.');
+  const asal = el ? el.innerHTML : ''; if (el) el.disabled = true;
+  try {
+    const JSZip = await muatJSZip(); const zip = new JSZip(); const nama = new Set(); let selesai = 0;
+    for (const x of g) {
+      if (el) el.textContent = 'Mengunduh ' + (selesai + 1) + '/' + g.length + '…';
+      const r = await fetch(x.asli); if (!r.ok) throw new Error('Gagal mengambil ' + x.nama_file + '. Coba muat ulang halaman.');
+      let n = x.nama_file, c = 2; while (nama.has(n)) { n = x.nama_file.replace(/(\.[^.]*)?$/, '-' + c++ + '$1'); } nama.add(n);
+      zip.file(n, await r.blob(), { binary: true }); selesai++;
+    }
+    if (el) el.textContent = 'Menyusun ZIP…';
+    const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
+    const k = g[0].kegiatan; await unduhBlob(blob, ('Dokumentasi SSO ' + (k.no || '') + ' ' + k.nama).replace(/[^\p{L}\p{N} ._-]/gu, '').trim() + '.zip');
+    toast(g.length + ' file asli diunduh dalam satu ZIP.');
+  } catch (e) { toast(e.message); } finally { if (el) { el.disabled = false; el.innerHTML = asal; } }
+}
+
 /* ---------- widget melayang: vote jadwal & nilai SSO ---------- */
 const BULAN_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 const namaBulan = (b) => { const d = keTanggal(b); return BULAN_ID[d.getMonth()] + ' ' + d.getFullYear(); };
@@ -961,7 +1103,7 @@ function vPetugasMasuk() {
 
 function vPetugas() {
   const a = S.admin;
-  const tabs = a.peran === 'pengurus' ? [['absensi', 'Absensi'], ['vote', 'Vote & Ulasan'], ['statistik', 'Statistik']] : [['peserta', 'Peserta'], ['absensi', 'Absensi'], ['skrining', 'Input skrining'], ['vote', 'Vote & Ulasan'], ['statistik', 'Statistik'], ['ayat', 'Ayat harian']];
+  const tabs = a.peran === 'pengurus' ? [['absensi', 'Absensi'], ['vote', 'Vote & Ulasan'], ['statistik', 'Statistik']] : [['peserta', 'Peserta'], ['absensi', 'Absensi'], ['skrining', 'Input skrining'], ['dok', 'Dokumentasi'], ['vote', 'Vote & Ulasan'], ['statistik', 'Statistik'], ['ayat', 'Ayat harian']];
   if (!tabs.some((t) => t[0] === S.tab)) S.tab = tabs[0][0];
   return `<header class="topbar"><div><div class="row">${LOGO(38, false)}<div><div style="font-weight:800">Petugas SSO Health360</div><div class="tiny muted">${esc(a.nama)} · ${esc(a.peran)}</div></div></div>
     <div class="row wrapx" style="gap:8px"><div class="tabs" role="tablist">${tabs.map(([k, t]) => `<button class="chip" role="tab" data-act="tab" data-id="${k}" aria-selected="${S.tab === k}">${t}</button>`).join('')}</div>
@@ -977,6 +1119,7 @@ async function muatTab() {
     else if (S.tab === 'statistik') { S.stat = await api.statistik(BATAS_IMT_LEBIH); box.innerHTML = tStatistik(); }
     else if (S.tab === 'ayat') { S.ayatAdmin = await api.daftarAyat(); box.innerHTML = tAyat(); }
     else if (S.tab === 'absensi') { await muatAbsensi(); box.innerHTML = tAbsensi(); }
+    else if (S.tab === 'dok') { const [kg, gl] = await Promise.all([api.daftarKegiatan(), api.galeriPetugas()]); S.keg = kg; S.galeri = gl && gl.ok ? gl.item : []; if (!S.keg.some((k) => k.id === S.dokKeg)) S.dokKeg = (S.keg.find((k) => !k.akan_datang) || S.keg[0] || {}).id || null; box.innerHTML = tDok(); api.bersihkanYatim().catch(() => {}); }
     else if (S.tab === 'vote') { const [pl, ul] = await Promise.all([api.hasilPolling(), api.ulasan()]); S.pol = pl; S.ul = ul; box.innerHTML = tVote(); }
   } catch (e) { box.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
@@ -1130,7 +1273,7 @@ function tAbsensi() {
       ${k && S.admin.peran === 'admin' ? `<button class="btn sm danger" data-act="hapus-keg-tanya" data-id="${esc(k.id)}" style="align-self:flex-start">Hapus kegiatan ini</button>` : ''}
     </div>
     <div class="card" id="absSum">${k ? `<h2>${esc(k.nama)}</h2><p class="small muted">${esc(fmtTgl(k.tanggal, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</p>${ringkasAbsen()}
-      <button class="btn sm ghost" data-act="salin-tidak-hadir">Salin daftar yang belum hadir</button>` : '<p class="muted">Pilih atau buat kegiatan.</p>'}</div>
+      <div class="row wrapx" style="gap:8px">${S.admin.peran === 'pengurus' ? '' : '<button class="btn sm" data-act="absen-cepat">⚡ Absen cepat (centang)</button>'}<button class="btn sm ghost" data-act="salin-tidak-hadir">Salin daftar yang belum hadir</button></div>` : '<p class="muted">Pilih atau buat kegiatan.</p>'}</div>
   </div>
   ${k ? `<div class="card">${filter}
     <table class="stack absen"><thead><tr><th class="num">No</th><th>Nama lengkap</th><th>Bidang</th><th>Status</th><th>Keterangan</th><th class="num">Total hadir</th></tr></thead>
@@ -1138,6 +1281,9 @@ function tAbsensi() {
     ${L.length ? '' : '<p class="muted small">Tidak ada anggota yang cocok.</p>'}
     <p class="tiny muted">Keterangan tersimpan otomatis saat kamu pindah kolom. Keterangan ikut tampil di halaman peserta, jadi tulis singkat dan sopan (mis. “sakit”, “praktikum”); jangan menulis diagnosis.</p></div>` : ''}`;
 }
+function hitungAc() { const n = $$('#modal .acrow input:checked').length, t = $$('#modal .acrow input').length; const h = $('#acHitung'); if (h) h.textContent = n + ' dari ' + t + ' hadir'; }
+$('#modal').addEventListener('change', (e) => { if (e.target.closest('.acrow')) hitungAc(); });
+$('#modal').addEventListener('input', (e) => { if (e.target.id === 'acCari') { const q = e.target.value.toLowerCase().trim(); $$('#modal .acrow').forEach((r) => { r.hidden = !!q && !r.dataset.nama.includes(q); }); } });
 async function gantiStatus(pid, st, ketBaru) {
   const r = S.absen.find((x) => x.id === pid); if (!r) return;
   const ket = ketBaru !== undefined ? ketBaru : (st === 'H' ? '' : (r.keterangan || ''));
@@ -1147,9 +1293,75 @@ async function gantiStatus(pid, st, ketBaru) {
   const k = S.keg.find((x) => x.id === S.kegPilih); if (k) { const c = (s2) => S.absen.filter((x) => x.status === s2).length; k.hadir = c('H'); k.sakit = c('S'); k.izin = c('I'); k.alpa = c('A'); }
   const tr = $(`tr[data-row="${pid}"]`, app); const idx = tr ? Number(tr.querySelector('td').textContent) - 1 : 0;
   if (tr) tr.outerHTML = barisAbsen(r, idx);
-  const sum = $('#absSum', app); if (sum && k) sum.innerHTML = `<h2>${esc(k.nama)}</h2><p class="small muted">${esc(fmtTgl(k.tanggal, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</p>${ringkasAbsen()}<button class="btn sm ghost" data-act="salin-tidak-hadir">Salin daftar yang belum hadir</button>`;
+  const sum = $('#absSum', app); if (sum && k) sum.innerHTML = `<h2>${esc(k.nama)}</h2><p class="small muted">${esc(fmtTgl(k.tanggal, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</p>${ringkasAbsen()}<div class="row wrapx" style="gap:8px"><button class="btn sm" data-act="absen-cepat">⚡ Absen cepat (centang)</button><button class="btn sm ghost" data-act="salin-tidak-hadir">Salin daftar yang belum hadir</button></div>`;
   const kb = $(`.kegb[data-id="${S.kegPilih}"] .tiny`, app); if (kb && k) kb.textContent = fmtTgl(k.tanggal, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + (k.akan_datang ? ' · akan datang' : ' · ' + k.hadir + '/' + k.total + ' hadir');
 }
+
+const TIPE_DOK = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm'];
+const BATAS_DOK = 50 * 1048576;
+function tDok() {
+  const ada = S.keg.length, grup = [];
+  (S.galeri || []).forEach((x) => { let g = grup.find((y) => y.k.id === x.kegiatan.id); if (!g) { g = { k: x.kegiatan, item: [] }; grup.push(g); } g.item.push(x); });
+  return `<div><h1>Dokumentasi</h1><p class="small muted">Foto &amp; video disimpan <b>asli</b> (tidak dikompres) dan tampil sebagai slide otomatis di Beranda peserta. Peserta bisa mengunduh satu per satu atau semuanya. Maks 50 MB per file (JPG, PNG, WebP, MP4, MOV, WebM).</p></div>
+  ${ada ? `<form class="card" data-form="unggah" novalidate>
+    <div class="grid2"><div><label class="lbl" for="dk">Kegiatan</label><select id="dk" name="kegiatan">${S.keg.map((k, i) => `<option value="${esc(k.id)}" ${k.id === S.dokKeg ? 'selected' : ''}>SSO ${esc(S.keg.length - i)} · ${esc(k.nama)} · ${esc(fmtTgl(k.tanggal))}</option>`).join('')}</select></div>
+      <div><label class="lbl" for="dkt">Keterangan (untuk semua file ini)</label><input id="dkt" name="ket" maxlength="200" placeholder="mis. Pemanasan bersama sebelum futsal"></div></div>
+    <label class="drop" for="dkf" id="drop">${I.img}<b>Pilih atau tarik foto/video ke sini</b><span class="small muted">Bisa banyak sekaligus</span>
+      <input id="dkf" type="file" multiple accept="${TIPE_DOK.join(',')}" class="sr" data-input="dok-file"></label>
+    <div id="antre" class="antre">${tAntre()}</div>
+    <div id="err" class="err" role="alert" hidden></div>
+    <button class="btn" type="submit" ${S.antre.some((a) => a.st === 'siap') ? '' : 'disabled'}>Unggah ${S.antre.filter((a) => a.st === 'siap').length || ''} file</button>
+  </form>` : '<div class="card"><p class="muted">Buat kegiatan dulu di tab Absensi, lalu unggah dokumentasinya di sini.</p></div>'}
+  ${grup.map((g) => `<div class="card"><div class="row between wrapx"><h2>SSO ${esc(g.k.no || '–')} · ${esc(g.k.nama)}</h2><span class="small muted">${g.item.length} file · ${esc(ukuranTeks(g.item.reduce((a, x) => a + Number(x.ukuran || 0), 0)))}</span></div>
+    <div class="dokadm">${g.item.map((x) => `<div class="da"><img src="${esc(x.pratinjau)}" alt="" loading="lazy">${x.jenis === 'video' ? `<span class="slplay kecil">${I.play}</span>` : ''}
+      <div class="dai"><div class="tiny muted" title="${esc(x.nama_file)}">${esc(x.nama_file)} · ${esc(ukuranTeks(x.ukuran))}</div>
+        <input class="ket" data-input="dok-ket" data-id="${esc(x.id)}" maxlength="200" value="${esc(x.keterangan || '')}" placeholder="Keterangan…" aria-label="Keterangan ${esc(x.nama_file)}" ${S.admin.peran === 'pengurus' ? 'disabled' : ''}>
+        ${S.admin.peran === 'pengurus' ? '' : `<button class="btn sm danger" data-act="dok-hapus" data-id="${esc(x.id)}">Hapus</button>`}</div></div>`).join('')}</div></div>`).join('')}`;
+}
+function tAntre() {
+  if (!S.antre.length) return '';
+  return S.antre.map((a, i) => `<div class="aq ${a.st}"><img src="${esc(a.pv || '')}" alt="" ${a.pv ? '' : 'hidden'}><div style="flex:1;min-width:0"><div class="small" style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.f.name)}</div>
+    <div class="tiny muted">${esc(ukuranTeks(a.f.size))} · ${a.st === 'siap' ? 'siap diunggah' : a.st === 'proses' ? 'menyiapkan pratinjau…' : a.st === 'naik' ? 'mengunggah ' + Math.round((a.p || 0) * 100) + '%' : a.st === 'ok' ? '✓ selesai' : '✕ ' + esc(a.err || 'gagal')}</div>
+    ${a.st === 'naik' ? `<div class="prog"><i style="width:${Math.round((a.p || 0) * 100)}%"></i></div>` : ''}</div>${a.st === 'siap' || a.st === 'gagal' ? `<button type="button" class="iconbtn mini" data-act="antre-hapus" data-id="${i}" aria-label="Batalkan ${esc(a.f.name)}">${I.x}</button>` : ''}</div>`).join('');
+}
+function segarkanAntre() { const b = $('#antre'); if (b) b.innerHTML = tAntre(); const s2 = $('form[data-form=unggah] button[type=submit]'); if (s2) { const n = S.antre.filter((a) => a.st === 'siap').length; s2.disabled = !n || S.antre.some((a) => a.st === 'naik'); s2.textContent = 'Unggah ' + (n || '') + ' file'; } }
+async function buatPratinjau(file) {
+  const kanvas = (w, h) => { const sk = Math.min(1, 1280 / Math.max(w, h)); const c = document.createElement('canvas'); c.width = Math.round(w * sk); c.height = Math.round(h * sk); return c; };
+  if (file.type.startsWith('image/')) {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null);
+    if (!bmp) throw new Error('Gambar tidak bisa dibaca. Pakai JPG/PNG.');
+    const c = kanvas(bmp.width, bmp.height); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    return { blob: await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.82)), w: bmp.width, h: bmp.height };
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+    await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('video')); setTimeout(() => rej(new Error('video')), 15000); });
+    v.currentTime = Math.min(1, (v.duration || 2) / 2); await new Promise((res) => { v.onseeked = res; setTimeout(res, 4000); });
+    const c = kanvas(v.videoWidth || 1280, v.videoHeight || 720); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+    return { blob: await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.82)), w: v.videoWidth, h: v.videoHeight };
+  } catch (e) {
+    const c = document.createElement('canvas'); c.width = 1280; c.height = 720; const x = c.getContext('2d');
+    const gr = x.createLinearGradient(0, 0, 1280, 720); gr.addColorStop(0, '#0F5C4D'); gr.addColorStop(1, '#F08A4B'); x.fillStyle = gr; x.fillRect(0, 0, 1280, 720);
+    x.fillStyle = '#fff'; x.font = 'bold 64px sans-serif'; x.textAlign = 'center'; x.fillText('▶ Video SSO', 640, 380);
+    return { blob: await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85)), w: null, h: null };
+  } finally { URL.revokeObjectURL(url); }
+}
+async function tambahKeAntre(files) {
+  for (const f of files) {
+    const a = { f, st: 'proses' }; S.antre.push(a);
+    if (!TIPE_DOK.includes(f.type)) { a.st = 'gagal'; a.err = 'format tidak didukung (pakai JPG/PNG/WebP/MP4/MOV/WebM)'; continue; }
+    if (f.size > BATAS_DOK) { a.st = 'gagal'; a.err = 'lebih dari 50 MB'; continue; }
+  }
+  segarkanAntre();
+  for (const a of S.antre.filter((x) => x.st === 'proses')) {
+    try { const p = await buatPratinjau(a.f); a.pvBlob = p.blob; a.w = p.w; a.h = p.h; a.pv = URL.createObjectURL(p.blob); a.st = 'siap'; }
+    catch (e) { a.st = 'gagal'; a.err = e.message; }
+    segarkanAntre();
+  }
+}
+const namaAman = (n) => String(n).normalize('NFKD').replace(/[^\w.\- ]+/g, '').replace(/\s+/g, '_').replace(/^\.+/, '').slice(-100) || 'file';
+const uidAcak = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 
 function bintangBaca(v, sz = 18) { const n = Math.round(Number(v) || 0); return `<span class="bbaca" aria-label="${esc(angka(v, 1))} dari 5 bintang">${[1, 2, 3, 4, 5].map((b) => I.star(b <= n, sz)).join('')}</span>`; }
 function tVote() {
@@ -1224,6 +1436,15 @@ function tAyat() {
 function modal(html) { const m = $('#modal'); m.className = 'modal'; m.innerHTML = `<div role="dialog" aria-modal="true">${html}</div>`; m.hidden = false; const f = m.querySelector('button, input'); if (f) f.focus(); }
 function tutupModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; }
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') tutupModal(); });
+document.addEventListener('click', (e) => {
+  const lb = $('#lb'); if (!lb || !lb.contains(e.target)) return;
+  const el = e.target.closest('[data-act]'); if (!el) { if (e.target === lb) tutupLightbox(); return; }
+  if (el.dataset.act === 'lb-demo') e.preventDefault();
+  const f = AKSI[el.dataset.act]; if (f) { if (el.tagName === 'BUTTON') e.preventDefault(); f(el); }
+});
+document.addEventListener('keydown', (e) => {
+  if ($('#lb')) { if (e.key === 'Escape') tutupLightbox(); else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') AKSI['lb-geser']({ dataset: { id: e.key === 'ArrowRight' ? '1' : '-1' } }); }
+});
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden) tutupModal(); else if (e.key === 'Escape' && S.fabBuka) { S.fabBuka = false; gambarFab(); } });
 function kartuKode(nama, kode, pin, judul) {
   modal(`<h2>${esc(judul)}</h2><p class="small muted">Tulis di kartu peserta atau tunjukkan langsung. <b>PIN hanya ditampilkan sekali ini.</b></p>
@@ -1240,8 +1461,8 @@ function salah(form, msg) { const e = form.querySelector('#err'); if (e) { e.tex
 async function salin(teks, pesan) { try { await navigator.clipboard.writeText(teks); toast(pesan); } catch (e) { toast('Tidak bisa menyalin otomatis. Salin manual, ya.'); } }
 
 function gantiAyat() { const v = $('.verse', app); if (v) v.outerHTML = kartuAyat(true); }
-async function keluarPeserta(msg) { const t = S.token; S.token = null; S.data = null; S.absenSaya = null; S.inter = null; S.fabBuka = false; S.fabTab = null; S.fixThumb = false; S.hadirMode = 'sso'; S.tips = {}; S.open = null; store.set('sso_t', null); if (t) api.pesertaLogout(t); toast(msg || 'Kamu sudah keluar. Sampai jumpa di SSO berikutnya!'); ke('masuk'); }
-async function keluarPetugas(msg) { await api.adminLogout(); S.admin = null; S.list = []; S.pins = null; S.pinBaru = null; S.versiPin = null; S.absen = []; S.rekap = []; toast(msg || 'Petugas sudah keluar.'); ke('petugas'); }
+async function keluarPeserta(msg) { tutupLightbox(); clearInterval(slideTimer); const t = S.token; S.token = null; S.data = null; S.absenSaya = null; S.inter = null; S.galeri = null; S.fabBuka = false; S.fabTab = null; S.fixThumb = false; S.hadirMode = 'sso'; S.tips = {}; S.open = null; store.set('sso_t', null); if (t) api.pesertaLogout(t); toast(msg || 'Kamu sudah keluar. Sampai jumpa di SSO berikutnya!'); ke('masuk'); }
+async function keluarPetugas(msg) { await api.adminLogout(); S.admin = null; S.list = []; S.pins = null; S.galeri = null; S.antre = []; S.pinBaru = null; S.versiPin = null; S.absen = []; S.rekap = []; toast(msg || 'Petugas sudah keluar.'); ke('petugas'); }
 
 const AKSI = {
   'muat-ulang': () => location.reload(),
@@ -1261,6 +1482,13 @@ const AKSI = {
   'edu': (el) => { S.eduCat = el.dataset.id; render(true); },
   'keluar': () => keluarPeserta(),
   'keg-lihat': (el) => { S.kegLihat = Number(el.dataset.id); render(true); },
+  'lb-buka': (el) => { S.lb = Number(el.dataset.id); lightbox(); },
+  'lb-tutup': () => tutupLightbox(),
+  'lb-geser': (el) => { const g = S.galeri || [], i = g.findIndex((x) => x.id === S.lb); S.lb = g[(i + Number(el.dataset.id) + g.length) % g.length].id; lightbox(); },
+  'lb-demo': () => toast('Mode demo: unduhan asli tersedia di versi online.'),
+  'sl-geser': (el) => keSlide(S.slide + Number(el.dataset.id)),
+  'sl-ke': (el) => keSlide(Number(el.dataset.id)),
+  'zip': (el) => unduhZip(el.dataset.id, el),
   'fab': () => { S.fabBuka = !S.fabBuka; S.fabPilih = null; S.fabBintang = null; gambarFab(); if (S.fabBuka) { const b = $('.fabpanel button', app); if (b) b.focus(); } else { const b = $('.fab', app); if (b) b.focus(); } },
   'fab-tab': (el) => { S.fabTab = el.dataset.id; gambarFab(); },
   'fab-minggu': (el) => { S.fabPilih = Number(el.dataset.id); gambarFab(); const b = $(`.op[data-id="${el.dataset.id}"]`, app); if (b) b.focus(); },
@@ -1295,9 +1523,30 @@ const AKSI = {
     catch (e) { toast(e.message); sibuk(el, false); }
   },
   'salin-pin': (el) => { const p = S.list.find((x) => x.id === el.dataset.id); if (p && S.pins) salin('SSO Health360 — ' + p.nama_lengkap + ' · Kode: ' + p.kode + ' · PIN: ' + S.pins[p.id], 'Kode & PIN ' + namaDepan(p.nama_lengkap) + ' disalin.'); },
+  'antre-hapus': (el) => { const a = S.antre[Number(el.dataset.id)]; if (a && a.pv) URL.revokeObjectURL(a.pv); S.antre.splice(Number(el.dataset.id), 1); segarkanAntre(); },
+  'dok-hapus': (el) => { modal(`<h2>Hapus file ini?</h2><p class="muted">File asli dan pratinjaunya dihapus permanen dari penyimpanan. Peserta tidak bisa mengunduhnya lagi.</p><div class="row wrapx"><button class="btn danger" data-act="dok-hapus-ya" data-id="${esc(el.dataset.id)}">Ya, hapus</button><button class="btn ghost" data-act="tutup">Batal</button></div>`); },
+  'dok-hapus-ya': async (el) => { sibuk(el, true, 'Menghapus…'); try { await api.hapusDok(Number(el.dataset.id)); tutupModal(); toast('File dihapus.'); S.galeri = null; muatTab(); } catch (e) { toast(e.message); sibuk(el, false); } },
   'pol-atur': async (el) => { sibuk(el, true, '…'); try { await api.aturPolling(Number(el.dataset.id), el.dataset.buka === '1'); toast(el.dataset.buka === '1' ? 'Vote dibuka lagi.' : 'Vote ditutup.'); muatTab(); } catch (e) { toast(e.message); sibuk(el, false); } },
   'pol-hapus': (el) => { modal(`<h2>Hapus vote ini?</h2><p class="muted">Semua suara dan komentar pada vote ini ikut terhapus.</p><div class="row wrapx"><button class="btn danger" data-act="pol-hapus-ya" data-id="${esc(el.dataset.id)}">Ya, hapus</button><button class="btn ghost" data-act="tutup">Batal</button></div>`); },
   'pol-hapus-ya': async (el) => { sibuk(el, true, 'Menghapus…'); try { await api.hapusPolling(Number(el.dataset.id)); tutupModal(); toast('Vote dihapus.'); muatTab(); } catch (e) { toast(e.message); sibuk(el, false); } },
+  'absen-cepat': () => {
+    const k = S.keg.find((x) => x.id === S.kegPilih); if (!k) return;
+    const L = S.absen.slice().sort((a, b) => (a.bidang || '~').localeCompare(b.bidang || '~') || a.nama_lengkap.localeCompare(b.nama_lengkap));
+    modal(`<div class="row between"><h2>⚡ Absen cepat</h2><button class="iconbtn" data-act="tutup" aria-label="Tutup">${I.x}</button></div>
+      <p class="small muted">${esc(k.nama)} · ${esc(fmtTgl(k.tanggal))}. Centang yang <b>hadir</b>. Yang tidak dicentang: Hadir → Alpa otomatis, Sakit/Izin tetap.</p>
+      <div class="row wrapx" style="gap:6px"><button class="btn sm ghost" data-act="ac-semua">Centang semua</button><button class="btn sm ghost" data-act="ac-kosong">Kosongkan</button><input id="acCari" placeholder="Cari nama…" style="flex:1;min-width:140px;min-height:40px" aria-label="Cari nama"></div>
+      <div class="aclist">${L.map((r) => `<label class="acrow" data-nama="${esc((r.nama_lengkap + ' ' + (r.bidang || '')).toLowerCase())}"><input type="checkbox" value="${esc(r.id)}" ${r.status === 'H' ? 'checked' : ''}><span class="acnm"><b>${esc(r.nama_lengkap)}</b><small>${esc(r.bidang || '–')}</small></span>${r.status === 'S' || r.status === 'I' ? labelStatus(r.status, false) : ''}</label>`).join('')}</div>
+      <div class="row between wrapx" style="position:sticky;bottom:0;background:var(--card);padding-top:8px"><b id="acHitung"></b><button class="btn" data-act="ac-simpan">Simpan absensi</button></div>`);
+    hitungAc();
+  },
+  'ac-semua': () => { $$('#modal .acrow').forEach((r) => { if (!r.hidden) r.querySelector('input').checked = true; }); hitungAc(); },
+  'ac-kosong': () => { $$('#modal .acrow').forEach((r) => { if (!r.hidden) r.querySelector('input').checked = false; }); hitungAc(); },
+  'ac-simpan': async (el) => {
+    const ids = $$('#modal .acrow input:checked').map((x) => x.value);
+    sibuk(el, true, 'Menyimpan…');
+    try { const r = await api.absenCepat(S.kegPilih, ids); tutupModal(); toast('Absensi tersimpan: ' + r.hadir + ' hadir.'); S.absen = await api.absensi(S.kegPilih); S.rekap = await api.rekapKehadiran(); S.keg = await api.daftarKegiatan(); $('#tab').innerHTML = tAbsensi(); }
+    catch (e) { toast(e.message); sibuk(el, false); }
+  },
   'abs-mode': async (el) => { S.absMode = el.dataset.id; const box = $('#tab'); box.innerHTML = '<div class="boot">Memuat…</div>'; try { await muatAbsensi(); box.innerHTML = tAbsensi(); } catch (e) { box.innerHTML = `<div class="err">${esc(e.message)}</div>`; } },
   'abs-bidang': (el) => { S.absBidang = el.dataset.id; $('#tab').innerHTML = tAbsensi(); },
   'keg-pilih': async (el) => { S.kegPilih = Number(el.dataset.id) || el.dataset.id; const box = $('#tab'); try { S.absen = await api.absensi(S.kegPilih); box.innerHTML = tAbsensi(); } catch (e) { toast(e.message); } },
@@ -1381,6 +1630,9 @@ app.addEventListener('input', (e) => {
 });
 app.addEventListener('change', async (e) => {
   if (e.target.closest('form[data-form=skrining]')) pratinjau();
+  if (e.target.dataset.input === 'dok-file') { const fs = Array.from(e.target.files || []); e.target.value = ''; if (fs.length) tambahKeAntre(fs); return; }
+  if (e.target.dataset.input === 'dok-ket') { try { await api.ubahKetDok(Number(e.target.dataset.id), e.target.value.trim()); toast('Keterangan tersimpan.'); } catch (er) { toast(er.message); } return; }
+  if (e.target.id === 'dk') { S.dokKeg = Number(e.target.value); return; }
   if (e.target.dataset.input === 'ket') {
     const pid = e.target.dataset.id; const r = S.absen.find((x) => x.id === pid); if (!r) return;
     const v = e.target.value.trim(); if ((r.keterangan || '') === v) return;
@@ -1484,6 +1736,24 @@ const FORM = {
     sibuk(btn, true, 'Menyimpan…');
     await api.ubahPeserta(id, nama, jk, bidang);
     S.list = await api.daftarPeserta(S.cari); tutupModal(); $('#tab').innerHTML = tPeserta(); toast('Data ' + namaDepan(nama) + ' diperbarui.');
+  },
+  async unggah(f, btn) {
+    const kid = Number(f.elements.kegiatan.value), ket = f.elements.ket.value.trim();
+    const siap = S.antre.filter((a) => a.st === 'siap'); if (!siap.length) return salah(f, 'Pilih foto/video dulu.');
+    btn.disabled = true; let ok = 0;
+    for (const a of siap) {
+      const id = uidAcak(), nama = namaAman(a.f.name), path = kid + '/' + id + '/' + nama, pvPath = kid + '/pratinjau/' + id + '.jpg';
+      try {
+        a.st = 'naik'; a.p = 0; segarkanAntre();
+        await api.unggah(pvPath, new File([a.pvBlob], id + '.jpg', { type: 'image/jpeg' }));
+        await api.unggah(path, a.f, (x) => { a.p = x; segarkanAntre(); });
+        await api.tambahDok({ kegiatan: kid, path, pratinjau: pvPath, jenis: a.f.type.startsWith('video/') ? 'video' : 'foto', nama: a.f.name.slice(-160), mime: a.f.type, ukuran: a.f.size, lebar: a.w, tinggi: a.h, ket });
+        a.st = 'ok'; ok++;
+      } catch (e) { a.st = 'gagal'; a.err = e.message; }
+      segarkanAntre();
+    }
+    toast(ok + ' file berhasil diunggah' + (ok < siap.length ? ', ' + (siap.length - ok) + ' gagal.' : '.'));
+    S.dokKeg = kid; S.antre = S.antre.filter((a) => a.st === 'gagal'); S.galeri = null; muatTab();
   },
   async polling(f, btn) {
     const b = f.elements.bulan.value; if (!b) return salah(f, 'Pilih bulan.');
