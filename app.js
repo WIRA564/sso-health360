@@ -81,7 +81,8 @@ function supaApi() {
     pesertaLogout: (t) => rpc('peserta_logout', { p_token: t }).catch(() => {}),
     ayat: () => rpc('ayat_aktif'),
     pesertaSimpanEmail: (t, e, setuju) => rpc('peserta_simpan_email', { p_token: t, p_email: e, p_setuju: setuju }),
-    pesertaSimpanFoto: (t, f) => rpc('peserta_simpan_foto', { p_token: t, p_foto: f }),
+    pesertaSimpanFoto: (t, f, fk) => rpc('peserta_simpan_foto', { p_token: t, p_foto: f, p_foto_kecil: fk || null }),
+    pesertaSimpanTglLahir: (t, tg) => rpc('peserta_simpan_tgl_lahir', { p_token: t, p_tgl: tg || null }),
     async unduhPdf(t) {
       const r = await fungsi({ mode: 'peserta', token: t, aksi: 'unduh' });
       if ((r.headers.get('content-type') || '').includes('application/pdf')) return { ok: true, blob: await r.blob(), nama: ((r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/) || [])[1] || 'Hasil-SSO.pdf' };
@@ -135,7 +136,7 @@ function demoApi() {
   const tgl = (blnLalu) => { const d = new Date(); d.setDate(Math.min(d.getDate(), 28)); d.setMonth(d.getMonth() - blnLalu); return isoLokal(d); };
   const db = {
     peserta: [
-      { id: 'p1', kode: 'SSO-DEMO1', nama_lengkap: 'Dimas Saputra', jenis_kelamin: 'L', bidang: 'Mikat', pin: '123456', gagal: 0, kunci: 0 },
+      { id: 'p1', kode: 'SSO-DEMO1', nama_lengkap: 'Dimas Saputra', jenis_kelamin: 'L', bidang: 'Mikat', tanggal_lahir: '2005-03-14', pin: '123456', gagal: 0, kunci: 0 },
       { id: 'p2', kode: 'SSO-7KQ2M', nama_lengkap: 'Yohana Simanjuntak', jenis_kelamin: 'P', bidang: 'BPH', pin: '654321', gagal: 0, kunci: 0 },
       { id: 'p3', kode: 'SSO-9HT4W', nama_lengkap: 'Kevin Manurung', jenis_kelamin: 'L', bidang: 'Litbang', pin: '246810', gagal: 0, kunci: 0 },
       { id: 'p4', kode: 'SSO-3RB8N', nama_lengkap: 'Grace Tambunan', jenis_kelamin: 'P', bidang: 'Kerohanian', pin: '135790', gagal: 0, kunci: 0 }
@@ -178,7 +179,7 @@ function demoApi() {
       const id = sesiId(t); const p = id && db.peserta.find((x) => x.id === id);
       if (!p) return { ok: false, pesan: 'Sesi berakhir. Silakan masuk lagi.' };
       const sk = db.skrining.filter((x) => x.peserta_id === id).sort(urut).slice(-24).map((x) => Object.assign({}, x));
-      return { ok: true, nama: p.nama_lengkap, jk: p.jenis_kelamin, kode: p.kode, bidang: p.bidang || null, pin_bawaan: p.pin_oleh !== 'peserta', email: p.email || null, foto: p.foto || null, skrining: sk, kuesioner: db.kuesioner[id] ? Object.assign({}, db.kuesioner[id]) : null };
+      return { ok: true, nama: p.nama_lengkap, jk: p.jenis_kelamin, kode: p.kode, bidang: p.bidang || null, pin_bawaan: p.pin_oleh !== 'peserta', tanggal_lahir: p.tanggal_lahir || null, ada_foto_kecil: !!p.foto_kecil, email: p.email || null, foto: p.foto || null, skrining: sk, kuesioner: db.kuesioner[id] ? Object.assign({}, db.kuesioner[id]) : null };
     },
     async pesertaSimpanKuesioner(t, d) { await wait(); const id = sesiId(t); if (!id) return { ok: false, pesan: 'Sesi berakhir.' }; db.kuesioner[id] = Object.assign({}, d); return { ok: true }; },
     async pesertaLogout(t) { delete db.sesi[t]; },
@@ -189,7 +190,12 @@ function demoApi() {
       if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(em)) return { ok: false, pesan: 'Format email belum benar. Contoh: nama@gmail.com' };
       p.email = em; return { ok: true, email: em };
     },
-    async pesertaSimpanFoto(t, f) { await wait(); const id = sesiId(t); const p = id && db.peserta.find((x) => x.id === id); if (!p) return { ok: false, pesan: 'Sesi berakhir.' }; p.foto = f; return { ok: true }; },
+    async pesertaSimpanFoto(t, f, fk) { await wait(); const id = sesiId(t); const p = id && db.peserta.find((x) => x.id === id); if (!p) return { ok: false, pesan: 'Sesi berakhir.' }; p.foto = f; p.foto_kecil = f ? (fk || null) : null; return { ok: true }; },
+    async pesertaSimpanTglLahir(t, tg) {
+      await wait(); const id = sesiId(t); const p = id && db.peserta.find((x) => x.id === id); if (!p) return { ok: false, pesan: 'Sesi berakhir.' };
+      if (tg) { const u = umurPada(tg, isoLokal()); if (tg > isoLokal() || u < 10 || u > 80) return { ok: false, pesan: 'Tanggal lahir belum benar. Periksa tahun lahirmu.' }; }
+      p.tanggal_lahir = tg || null; return { ok: true, tanggal_lahir: p.tanggal_lahir };
+    },
     async unduhPdf() { await wait(); return { ok: false, pesan: 'PDF hanya tersedia di versi online (tersambung database).' }; },
     async kirimPdfPeserta() { await wait(); return { status: 'belum_aktif', pesan: 'Mode demo: email tidak dikirim.' }; },
     async kirimPdfPetugas() { return { status: 'belum_aktif' }; },
@@ -240,12 +246,14 @@ function demoApi() {
     async versiPin() { wajib('admin', 'petugas'); return db.peserta.map((p) => p.pin_diubah || '').sort().pop() + ':' + db.peserta.length; },
     async pesertaAbsensi(t) {
       await wait(250); const id = sesiId(t); if (!id) return { ok: false, pesan: 'Sesi berakhir. Silakan masuk lagi.' };
-      const hari = isoLokal(); const lalu = db.kegiatan.filter((k) => k.tanggal <= hari).sort((a, b) => b.tanggal.localeCompare(a.tanggal));
-      const st = (kid, pid) => { const h = db.hadir.find((x) => x.k === kid && x.p === pid); return h ? [h.st, h.ket, false] : ['A', null, true]; };
-      const mine = lalu.map((k) => st(k.id, id)[0]); const c = (x) => mine.filter((m) => m === x).length;
+      const hari = isoLokal(); const lalu = db.kegiatan.filter((k) => k.tanggal <= hari).sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+      const ang = db.peserta.slice().sort((a, b) => a.nama_lengkap.localeCompare(b.nama_lengkap)).map((p, i) => ({ n: i + 1, id: p.id, nama: p.nama_lengkap, bidang: p.bidang || null, foto: p.foto_kecil || null, saya: p.id === id }));
+      const nOf = (pid) => (ang.find((x) => x.id === pid) || {}).n;
+      const mine = lalu.map((k) => (db.hadir.find((h) => h.k === k.id && h.p === id) || { st: 'A' }).st); const c = (x) => mine.filter((m) => m === x).length;
       const next = db.kegiatan.filter((k) => k.tanggal > hari).sort((a, b) => a.tanggal.localeCompare(b.tanggal))[0];
       return { ok: true, saya: { total: lalu.length, hadir: c('H'), sakit: c('S'), izin: c('I'), alpa: c('A') }, berikutnya: next ? { tanggal: next.tanggal, nama: next.nama } : null,
-        kegiatan: lalu.slice(0, 6).map((k) => ({ id: k.id, tanggal: k.tanggal, nama: k.nama, daftar: db.peserta.slice().sort((a, b) => a.nama_lengkap.localeCompare(b.nama_lengkap)).map((p) => { const [s2, ket, oto] = st(k.id, p.id); return { nama: p.nama_lengkap, bidang: p.bidang || null, status: s2, keterangan: ket, otomatis: oto, saya: p.id === id }; }) })) };
+        anggota: ang.map(({ id: _x, ...r }) => r),
+        kegiatan: lalu.map((k, i) => ({ no: i + 1, tanggal: k.tanggal, nama: k.nama, catatan: db.hadir.filter((h) => h.k === k.id).map((h) => ({ n: nOf(h.p), s: h.st, k: h.ket })) })) };
     },
     async ayat() { return db.ayat.filter((a) => a.aktif).map((a) => ({ teks: a.teks, referensi: a.referensi })); },
     async adminLogin() { await wait(500); admin = { nama: 'Petugas Demo', peran: 'admin' }; return Object.assign({ ok: true }, admin); },
@@ -256,7 +264,7 @@ function demoApi() {
       const q = String(c).toLowerCase();
       return db.peserta.filter((p) => !q || p.nama_lengkap.toLowerCase().includes(q) || p.kode.toLowerCase().includes(q))
         .sort((a, b) => a.nama_lengkap.localeCompare(b.nama_lengkap))
-        .map((p) => { const sk = db.skrining.filter((s) => s.peserta_id === p.id).sort(urut); return { id: p.id, kode: p.kode, nama_lengkap: p.nama_lengkap, jenis_kelamin: p.jenis_kelamin, jumlah_cek: sk.length, terakhir: sk.length ? sk[sk.length - 1].tanggal : null, terkunci: p.kunci > Date.now(), ada_email: !!p.email, bidang: p.bidang || null, pin_tersimpan: true, pin_oleh: p.pin_oleh || 'petugas', pin_diubah: p.pin_diubah || null }; });
+        .map((p) => { const sk = db.skrining.filter((s) => s.peserta_id === p.id).sort(urut); return { id: p.id, kode: p.kode, nama_lengkap: p.nama_lengkap, jenis_kelamin: p.jenis_kelamin, jumlah_cek: sk.length, terakhir: sk.length ? sk[sk.length - 1].tanggal : null, terkunci: p.kunci > Date.now(), ada_email: !!p.email, bidang: p.bidang || null, pin_tersimpan: true, pin_oleh: p.pin_oleh || 'petugas', pin_diubah: p.pin_diubah || null, tanggal_lahir: p.tanggal_lahir || null }; });
     },
     async tambahPeserta(n, jk, setuju, bidang) {
       wajib('admin', 'petugas'); await wait(400);
@@ -323,7 +331,12 @@ function katNadi(n) {
   if (n < 60) return ['warn', '! Agak lambat', 'Sering normal pada orang terlatih.', 'Nadi di bawah 60 bisa normal pada orang yang rutin berolahraga. Beri tahu petugas bila kamu pusing atau lemas.'];
   return ['ok', '✓ Normal', 'Jantung istirahatmu tenang.', 'Nadi istirahat dewasa umumnya 60–100 kali/menit. Olahraga teratur biasanya membuatnya makin efisien.'];
 }
-function katIMT(v) {
+function umurPada(lahir, pada) {
+  if (!lahir) return null; const a = keTanggal(lahir), b = keTanggal(pada || isoLokal());
+  let u = b.getFullYear() - a.getFullYear(); if (b.getMonth() < a.getMonth() || (b.getMonth() === a.getMonth() && b.getDate() < a.getDate())) u--; return u;
+}
+function katIMT(v, umur) {
+  if (umur !== null && umur !== undefined && umur < 18) return ['info', 'i Pakai IMT/U', 'Usia di bawah 18: IMT dibaca dengan grafik menurut umur.', 'Untuk usia di bawah 18 tahun, IMT dinilai dengan grafik IMT menurut umur dan jenis kelamin (IMT/U, standar WHO yang dipakai Kemenkes), bukan dengan batas dewasa. Minta petugas atau tenaga kesehatan membacakannya.'];
   const det = 'IMT = berat (kg) ÷ tinggi² (m). Rentang sehat ' + RENTANG_IMT + '. IMT tidak membedakan otot dan lemak, jadi baca bersama lingkar pinggang.';
   if (KEMENKES) {
     if (v < 17) return ['warn', '! Sangat kurus', 'Konsultasikan pola makanmu.', det];
@@ -337,29 +350,31 @@ function katIMT(v) {
   if (v < 25) return ['warn', '! Berlebih', 'Atur makan & tambah gerak.', det];
   return ['warn', '! Obesitas', 'Atur makan & tambah gerak bertahap.', det];
 }
-function katLP(v, jk) {
+function katLP(v, jk, umur) {
+  if (umur !== null && umur !== undefined && umur < 16) return ['info', 'i Pakai persentil', 'Usia di bawah 16: dibaca dengan tabel persentil.', 'Untuk usia di bawah 16 tahun, lingkar pinggang dibandingkan dengan tabel persentil menurut umur, bukan batas dewasa. Tanyakan pada petugas.'];
   const batas = jk === 'P' ? 80 : 90;
   const det = 'Lingkar pinggang menggambarkan lemak perut. Batas sehat orang Asia: pria < 90 cm, wanita < 80 cm.';
   return v >= batas ? ['warn', '! Di atas batas', 'Kurangi gula & tambah gerak.', det] : ['ok', '✓ Normal', 'Batas sehat ' + (jk === 'P' ? 'wanita' : 'pria') + ' < ' + batas + ' cm', det];
 }
-function hasilKartu(s, jk) {
+function hasilKartu(s, jk, umur) {
   const out = [];
   const td = katTD(s.sistolik, s.diastolik);
   out.push({ id: 'td', label: 'Tekanan darah', html: `<span data-to="${s.sistolik}">${s.sistolik}</span>/<span data-to="${s.diastolik}">${s.diastolik}</span>`, unit: 'mmHg', k: td });
   if (s.nadi) out.push({ id: 'nadi', label: 'Denyut nadi istirahat', html: `<span data-to="${s.nadi}">${s.nadi}</span>`, unit: 'kali/menit', k: katNadi(s.nadi) });
   const imt = imtDari(s);
-  if (imt) { const k = katIMT(imt); k[2] = k[2] + ' · BB ' + angka(s.berat_kg, 1) + ' kg, TB ' + angka(s.tinggi_cm, 0) + ' cm'; out.push({ id: 'imt', label: 'Indeks Massa Tubuh (IMT)', html: `<span data-to="${imt.toFixed(1)}" data-dec="1">${angka(imt, 1)}</span>`, unit: 'kg/m²', k }); }
-  if (s.lingkar_pinggang_cm) out.push({ id: 'lp', label: 'Lingkar pinggang', html: `<span data-to="${Number(s.lingkar_pinggang_cm)}">${angka(s.lingkar_pinggang_cm, 0)}</span>`, unit: 'cm', k: katLP(Number(s.lingkar_pinggang_cm), jk) });
+  if (imt) { const k = katIMT(imt, umur); k[2] = k[2] + ' · BB ' + angka(s.berat_kg, 1) + ' kg, TB ' + angka(s.tinggi_cm, 0) + ' cm'; out.push({ id: 'imt', label: 'Indeks Massa Tubuh (IMT)', html: `<span data-to="${imt.toFixed(1)}" data-dec="1">${angka(imt, 1)}</span>`, unit: 'kg/m²', k }); }
+  if (s.lingkar_pinggang_cm) out.push({ id: 'lp', label: 'Lingkar pinggang', html: `<span data-to="${Number(s.lingkar_pinggang_cm)}">${angka(s.lingkar_pinggang_cm, 0)}</span>`, unit: 'cm', k: katLP(Number(s.lingkar_pinggang_cm), jk, umur) });
   return out;
 }
-function saran(s, jk, q) {
+function saran(s, jk, q, umur) {
+  const dewasa = umur === null || umur === undefined || umur >= 18;
   const t = [];
   if (s) {
     const td = katTD(s.sistolik, s.diastolik)[0];
     if (td !== 'ok') t.push({ id: 'garam', judul: 'Kurangi garam & makanan asin', isi: 'Maksimal ±1 sendok teh garam sehari. Kurangi mi instan, gorengan, saus, dan camilan kemasan.' });
     const imt = imtDari(s);
-    if (imt && imt >= BATAS_IMT_LEBIH) t.push({ id: 'gizi', judul: 'Isi piringku', isi: 'Separuh piring sayur & buah, seperempat lauk, seperempat nasi. Kurangi gorengan dan minuman manis.' });
-    if (s.lingkar_pinggang_cm && Number(s.lingkar_pinggang_cm) >= (jk === 'P' ? 80 : 90) && !t.some((x) => x.id === 'gizi')) t.push({ id: 'gizi', judul: 'Kurangi lemak perut', isi: 'Kurangi gula dan gorengan, tambah sayur, dan bergerak rutin minimal 30 menit sehari.' });
+    if (dewasa && imt && imt >= BATAS_IMT_LEBIH) t.push({ id: 'gizi', judul: 'Isi piringku', isi: 'Separuh piring sayur & buah, seperempat lauk, seperempat nasi. Kurangi gorengan dan minuman manis.' });
+    if ((umur === null || umur === undefined || umur >= 16) && s.lingkar_pinggang_cm && Number(s.lingkar_pinggang_cm) >= (jk === 'P' ? 80 : 90) && !t.some((x) => x.id === 'gizi')) t.push({ id: 'gizi', judul: 'Kurangi lemak perut', isi: 'Kurangi gula dan gorengan, tambah sayur, dan bergerak rutin minimal 30 menit sehari.' });
   }
   if (q) {
     if (q.tidur_jam !== null && q.tidur_jam !== undefined && Number(q.tidur_jam) < 7) t.push({ id: 'tidur', judul: 'Tidur 7–9 jam', isi: 'Rata-rata tidurmu ' + angka(q.tidur_jam, 1).replace(',0', '') + ' jam. Coba tidur 30 menit lebih awal minggu ini dan jauhkan HP sebelum tidur.' });
@@ -431,6 +446,7 @@ async function render(still) {
       if (r === 'kehadiran' && (!S.absenSaya || !still)) { const a = await api.pesertaAbsensi(S.token); if (!a || !a.ok) { S.token = null; store.set('sso_t', null); toast((a && a.pesan) || 'Sesi berakhir.'); return ke('masuk'); } S.absenSaya = a; }
       app.innerHTML = ({ beranda: vBeranda, perjalanan: vPerjalanan, kehadiran: vKehadiran, edukasi: vEdukasi, kuesioner: vKuesioner, profil: vProfil })[r]();
       if (!still) hitungNaik();
+      lengkapiFotoKecil();
     } else if (r === 'petugas') {
       app.innerHTML = S.admin ? vPetugas() : vPetugasMasuk();
       if (S.admin) muatTab();
@@ -518,11 +534,11 @@ function vBeranda() {
     isi = `<div class="card up" style="animation-delay:160ms"><h2>Belum ada hasil cek</h2><p class="muted">Hasilmu akan muncul di sini setelah petugas mencatat pemeriksaan di SSO. Sambil menunggu, isi kuesioner kebiasaan sehat agar sarannya lebih pas.</p><a class="btn" href="#kuesioner">Isi kuesioner (1 menit)</a></div>`;
   } else {
     const st = STATUS[last.status_olahraga] || STATUS.ringan;
-    const kartu = hasilKartu(last, d.jk);
-    const baik = kartu.filter((k) => k.k[0] === 'ok').length;
+    const kartu = hasilKartu(last, d.jk, umurPada(d.tanggal_lahir, last.tanggal));
+    const baik = kartu.filter((k) => k.k[0] === 'ok').length, pantau = kartu.filter((k) => k.k[0] === 'warn' || k.k[0] === 'bad').length;
     isi = `<div class="card lift up status" style="animation-delay:160ms;flex-direction:row"><div class="ic ${st.cls}">${st.ic}</div><div><div class="small muted">Status olahraga · ${esc(fmtTgl(last.tanggal))}</div><div style="font-size:17px;font-weight:800;color:${last.status_olahraga === 'tunda' ? 'var(--bad)' : 'var(--ok)'}">${esc(st.judul)}</div><div class="small muted">${esc(st.sub)}</div></div></div>
     ${last.catatan_untuk_peserta ? `<div class="warmcard up" style="animation-delay:200ms"><div class="k">Pesan petugas</div><p>${esc(last.catatan_untuk_peserta)}</p></div>` : ''}
-    <div class="row between up" style="animation-delay:220ms"><h2>Hasil cek terakhir</h2><span class="tiny muted">${baik} baik · ${kartu.length - baik} perlu dipantau</span></div>
+    <div class="row between up" style="animation-delay:220ms"><h2>Hasil cek terakhir</h2><span class="tiny muted">${baik} baik · ${pantau} perlu dipantau</span></div>
     <div style="display:flex;flex-direction:column;gap:10px">${kartu.map((k, i) => `
       <button class="res lift up ${k.k[0] === 'ok' ? '' : k.k[0]}" data-act="buka" data-id="${k.id}" aria-expanded="${S.open === k.id}" style="animation-delay:${260 + i * 70}ms">
         <div class="row" style="width:100%"><div style="flex:1"><div class="small muted" style="font-weight:600">${esc(k.label)}</div><div><span class="v">${k.html}</span> <span class="tiny muted">${esc(k.unit)}</span></div></div>
@@ -531,9 +547,11 @@ function vBeranda() {
         ${S.open === k.id ? `<div class="det up" style="animation-duration:.3s">${esc(k.k[3])}</div>` : ''}
       </button>`).join('')}</div>
     <div class="row wrapx tiny muted" style="gap:14px"><span><b style="color:var(--ok)">✓ Hijau</b> = baik</span><span><b style="color:var(--warn)">! Kuning</b> = pantau &amp; cek ulang</span><span><b style="color:var(--bad)">Merah</b> = temui petugas</span></div>
+    ${zonaLatihan(d)}
+    ${!d.tanggal_lahir ? `<a class="pinbanner info up" href="#profil" style="animation-delay:320ms">${I.cal}<span><b>Lengkapi tanggal lahir</b> agar interpretasi hasil & zona latihanmu sesuai usia.</span>${I.right}</a>` : ''}
     ${kartuPdf(d)}`;
   }
-  const tips = saran(last, d.jk, d.kuesioner);
+  const tips = saran(last, d.jk, d.kuesioner, umurPada(d.tanggal_lahir, last && last.tanggal));
   const dipilih = tips.filter((t) => S.tips[t.id]).length;
   return `<div class="wrap">
   <div class="row between up"><div class="row">${LOGO(40)}<div><h1 style="font-size:22px">Hai, ${esc(namaDepan(d.nama))}!</h1><div class="tiny muted">${esc(d.nama)} · <span class="kode">${esc(d.kode)}</span></div></div></div>
@@ -635,11 +653,19 @@ function vProfil() {
     <div class="avbox">${avatar(d, 112)}
       <label class="avedit" for="fotoIn" title="Ganti foto">${I.cam}<span class="sr">Ganti foto profil</span></label>
       <input id="fotoIn" type="file" accept="image/*" data-input="foto" class="sr"></div>
-    <div><div style="font-size:20px;font-weight:800">${esc(d.nama)}</div><div class="small muted"><span class="kode">${esc(d.kode)}</span>${d.bidang ? ' · Bidang ' + esc(d.bidang) : ''} · ${d.jk === 'P' ? 'Perempuan' : 'Laki-laki'} · ${sk.length} kali cek</div></div>
+    <div><div style="font-size:20px;font-weight:800">${esc(d.nama)}</div><div class="small muted"><span class="kode">${esc(d.kode)}</span>${d.bidang ? ' · Bidang ' + esc(d.bidang) : ''} · ${d.jk === 'P' ? 'Perempuan' : 'Laki-laki'}${d.tanggal_lahir ? ' · ' + esc(umurPada(d.tanggal_lahir)) + ' tahun' : ''} · ${sk.length} kali cek</div></div>
     <div class="row wrapx" style="gap:8px;justify-content:center"><label class="btn sm" for="fotoIn">${I.cam} ${d.foto ? 'Ganti foto' : 'Pasang foto'}</label>
       ${d.foto ? '<button class="btn sm ghost" data-act="hapus-foto">Hapus foto</button>' : ''}</div>
-    <p class="tiny muted">Foto dipotong persegi &amp; dikecilkan otomatis di HP-mu sebelum disimpan. Hanya terlihat olehmu.</p>
+    <p class="tiny muted">Foto dipotong persegi &amp; dikecilkan otomatis. <b>Foto profil terlihat oleh semua anggota PMKP</b> di halaman Kehadiran. Hasil kesehatanmu tetap hanya terlihat olehmu dan petugas.</p>
   </div>
+  <form class="card up ${!d.tanggal_lahir ? 'sorot' : ''}" data-form="tgl-lahir" style="animation-delay:75ms" novalidate>
+    <div class="row" style="align-items:flex-start"><div class="pdfic">${I.cal}</div><div style="flex:1"><h2 style="font-size:17px">Tanggal lahir</h2>
+      <p class="small muted">Dipakai agar interpretasi hasil sesuai usia (mis. IMT di bawah 18 tahun dibaca dengan grafik menurut umur) dan untuk menghitung zona denyut latihanmu. Tidak ditampilkan ke anggota lain.</p></div></div>
+    <div class="row wrapx" style="gap:8px;align-items:flex-end"><div style="flex:1;min-width:180px"><label class="lbl" for="tl">Tanggal lahir</label><input id="tl" name="tgl" type="date" min="1946-01-01" max="${isoLokal()}" value="${esc(d.tanggal_lahir || '')}"></div>
+      <button class="btn" type="submit">${d.tanggal_lahir ? 'Perbarui' : 'Simpan'}</button></div>
+    ${d.tanggal_lahir ? `<p class="tiny" style="color:var(--ok);font-weight:700">✓ ${esc(fmtTgl(d.tanggal_lahir, { day: 'numeric', month: 'long', year: 'numeric' }))} · ${esc(umurPada(d.tanggal_lahir))} tahun</p>` : ''}
+    <div id="err" class="err" role="alert" hidden></div>
+  </form>
   <form class="card up ${d.pin_bawaan ? 'sorot' : ''}" data-form="ganti-pin" id="gantiPin" style="animation-delay:90ms" novalidate>
     <div class="row" style="align-items:flex-start"><div class="pdfic">${I.lock}</div><div style="flex:1"><h2 style="font-size:17px">Ganti PIN</h2>
       <p class="small muted">${d.pin_bawaan ? 'Kamu masih memakai PIN dari petugas. Ganti dengan PIN pilihanmu sendiri.' : '✓ Kamu sudah memakai PIN pilihanmu sendiri.'}</p></div></div>
@@ -676,21 +702,56 @@ const STATUS_HADIR = {
   H: { label: 'Hadir', cls: 't-ok' }, S: { label: 'Sakit', cls: 't-warn' }, I: { label: 'Izin', cls: 't-izin' }, A: { label: 'Alpa', cls: 't-bad' }
 };
 function labelStatus(st, otomatis) { const x = STATUS_HADIR[st] || STATUS_HADIR.A; return `<span class="pill ${x.cls}">${esc(x.label)}${st === 'A' && otomatis ? ' · tanpa keterangan' : ''}</span>`; }
+function avatarAnggota(x, size) {
+  const st = `width:${size}px;height:${size}px;border-radius:50%;flex:none;object-fit:cover;display:block`;
+  if (x && x.foto && FOTO_OK.test(x.foto)) return `<img src="${x.foto}" alt="" style="${st}" loading="lazy">`;
+  return `<div aria-hidden="true" style="${st};background:var(--ok-bg);color:var(--teal-ink);font-weight:800;font-size:${Math.round(size * 0.36)}px;display:flex;align-items:center;justify-content:center">${esc(inisial(x && x.nama))}</div>`;
+}
+function detailKeg(a, k) {
+  const cat = {}; (k.catatan || []).forEach((c) => { cat[c.n] = c; });
+  return (a.anggota || []).map((x) => { const c = cat[x.n]; return Object.assign({}, x, { status: c ? c.s : 'A', keterangan: c ? c.k : null, otomatis: !c }); });
+}
+function zonaLatihan(d) {
+  const u = umurPada(d.tanggal_lahir); if (u === null || u < 15) return '';
+  const max = Math.round(208 - 0.7 * u), lo = Math.round(max * 0.64), hi = Math.round(max * 0.76), hi2 = Math.round(max * 0.9);
+  return `<div class="card up zona" style="animation-delay:300ms"><div class="row between"><h2 style="font-size:17px">Zona latihanmu</h2><span class="tiny muted">usia ${esc(u)} th</span></div>
+    <div class="zbar" role="img" aria-label="Zona sedang ${lo} sampai ${hi} denyut per menit, zona berat ${hi} sampai ${hi2}"><span class="z1" style="flex:${lo}">istirahat</span><span class="z2" style="flex:${hi - lo}">sedang ${lo}–${hi}</span><span class="z3" style="flex:${hi2 - hi}">berat</span></div>
+    <p class="small muted">Saat olahraga sedang di SSO, usahakan denyut nadimu sekitar <b>${lo}–${hi} kali/menit</b> (masih bisa bicara, tapi tidak bisa bernyanyi). Perkiraan denyut maksimal ${max}/menit. Bila ada keluhan, berhenti dan beri tahu petugas.</p></div>`;
+}
 function vKehadiran() {
   const a = S.absenSaya || {}, me = a.saya || { total: 0, hadir: 0, sakit: 0, izin: 0, alpa: 0 }, ks = a.kegiatan || [];
-  if (!ks.some((k) => k.id === S.kegLihat)) S.kegLihat = ks.length ? ks[0].id : null;
-  const k = ks.find((x) => x.id === S.kegLihat);
+  if (!ks.some((k) => k.no === S.kegLihat)) S.kegLihat = ks.length ? ks[ks.length - 1].no : null;
+  const mode = S.hadirMode || 'sso';
   const pct = me.total ? Math.round((me.hadir / me.total) * 100) : 0;
   const pesan = !me.total ? 'Belum ada kegiatan yang tercatat. Sampai jumpa di SSO pertama!' : pct >= 80 ? 'Luar biasa! Terima kasih sudah setia hadir.' : pct >= 50 ? 'Sudah baik. Yuk tambah lagi kehadiranmu bulan depan!' : 'Kami rindu kamu di SSO. Yuk hadir di kegiatan berikutnya!';
-  let detail = '';
-  if (k) {
-    const hadir = k.daftar.filter((x) => x.status === 'H'), tdk = k.daftar.filter((x) => x.status !== 'H');
+  let isi = '';
+  if (!ks.length) isi = '<div class="card up"><p class="muted">Belum ada SSO yang berlangsung. Daftar hadir akan muncul setelah SSO pertama.</p></div>';
+  else if (mode === 'rekap') {
+    const per = ks.map((k) => { const m = {}; detailKeg(a, k).forEach((x) => { m[x.n] = x; }); return m; });
+    const rows = (a.anggota || []).map((x) => { const st = per.map((m) => m[x.n]); return { x, st, h: st.filter((y) => y.status === 'H').length }; });
+    isi = `<div class="card up" style="animation-delay:160ms;padding-inline:0">
+      <div style="padding-inline:18px"><h2>Rekap semua SSO</h2><p class="tiny muted">Geser ke samping untuk melihat semua SSO. Ketuk kotak untuk membaca keterangan.</p></div>
+      <div class="matriks" tabindex="0" role="region" aria-label="Tabel kehadiran semua anggota"><table><thead><tr><th class="lekat">Anggota</th>${ks.map((k) => `<th class="num"><div>SSO ${esc(k.no)}</div><div class="tiny muted" style="font-weight:600">${esc(fmtTgl(k.tanggal, { day: 'numeric', month: 'short' }))}</div></th>`).join('')}<th class="num">Hadir</th></tr></thead>
+      <tbody>${rows.map((r) => `<tr class="${r.x.saya ? 'saya' : ''}"><th class="lekat" scope="row"><div class="row" style="gap:8px">${avatarAnggota(r.x, 30)}<div style="min-width:0"><div class="nm">${esc(r.x.nama)}</div><div class="tiny muted">${esc(r.x.bidang || '–')}</div></div></div></th>
+        ${r.st.map((y, i) => `<td class="num"><button class="sel s-${y.status}" data-act="sel-ket" data-n="${esc(r.x.n)}" data-i="${i}" title="${esc(STATUS_HADIR[y.status].label + (y.keterangan ? ': ' + y.keterangan : y.otomatis ? ' (tanpa keterangan)' : ''))}" aria-label="${esc(r.x.nama + ', SSO ' + ks[i].no + ': ' + STATUS_HADIR[y.status].label + (y.keterangan ? ', ' + y.keterangan : ''))}">${y.status}${y.keterangan ? '<i></i>' : ''}</button></td>`).join('')}
+        <td class="num"><b>${esc(r.h)}</b>/${esc(ks.length)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="row wrapx tiny muted" style="gap:10px;padding-inline:18px"><span><b class="sel s-H mini">H</b> Hadir</span><span><b class="sel s-S mini">S</b> Sakit</span><span><b class="sel s-I mini">I</b> Izin</span><span><b class="sel s-A mini">A</b> Alpa</span><span>• titik = ada keterangan</span></div>
+    </div>`;
+  } else {
+    const k = ks.find((x) => x.no === S.kegLihat);
+    const daftar = detailKeg(a, k);
+    const hadir = daftar.filter((x) => x.status === 'H'), tdk = daftar.filter((x) => x.status !== 'H');
     const urut = { S: 0, I: 1, A: 2 }; tdk.sort((x, y) => urut[x.status] - urut[y.status] || x.nama.localeCompare(y.nama));
-    const orang = (x) => `<li class="orang ${x.saya ? 'saya' : ''}"><div style="flex:1;min-width:0"><b>${esc(x.nama)}</b>${x.saya ? ' <span class="pill t-ok">Kamu</span>' : ''}<div class="tiny muted">${esc(x.bidang || 'Bidang belum diisi')}${x.keterangan ? ' · ' + esc(x.keterangan) : ''}</div></div>${x.status === 'H' ? '' : labelStatus(x.status, x.otomatis)}</li>`;
-    const pk = k.daftar.length ? Math.round((hadir.length / k.daftar.length) * 100) : 0;
-    detail = `<div class="card up" style="animation-delay:180ms">
-      <div class="row between wrapx"><div><h2>${esc(k.nama)}</h2><div class="small muted">${esc(fmtTgl(k.tanggal, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</div></div><span class="pill ${pk >= 50 ? 't-ok' : 't-warn'}">${pk}% hadir</span></div>
+    const pk = daftar.length ? Math.round((hadir.length / daftar.length) * 100) : 0;
+    const orang = (x) => `<li class="orang ${x.saya ? 'saya' : ''}">${avatarAnggota(x, 40)}<div style="flex:1;min-width:0"><b>${esc(x.nama)}</b>${x.saya ? ' <span class="pill t-ok">Kamu</span>' : ''}<div class="tiny muted">${esc(x.bidang || 'Bidang belum diisi')}</div>
+      ${x.status !== 'H' ? `<div class="ketx">${x.keterangan ? 'Keterangan: ' + esc(x.keterangan) : 'Tidak ada keterangan'}</div>` : ''}</div>${x.status === 'H' ? '' : labelStatus(x.status, x.otomatis)}</li>`;
+    const bubble = (x) => `<div class="bub ${x.saya ? 'saya' : ''}">${avatarAnggota(x, 54)}<span>${esc(namaDepan(x.nama))}</span></div>`;
+    const animasi = hadir.length > 4;
+    isi = `<div class="ssochips up" style="animation-delay:150ms" role="tablist" aria-label="Pilih SSO">${ks.map((x) => `<button class="chip" data-act="keg-lihat" data-id="${esc(x.no)}" aria-pressed="${x.no === S.kegLihat}"><b>SSO ${esc(x.no)}</b> <span class="tiny">${esc(fmtTgl(x.tanggal, { day: 'numeric', month: 'short' }))}</span></button>`).join('')}</div>
+    <div class="card up" style="animation-delay:180ms">
+      <div class="row between wrapx"><div><div class="tiny muted" style="font-weight:700">SSO ${esc(k.no)} dari ${esc(ks.length)}</div><h2>${esc(k.nama)}</h2><div class="small muted">${esc(fmtTgl(k.tanggal, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</div></div><span class="pill ${pk >= 50 ? 't-ok' : 't-warn'}">${pk}% hadir · ${hadir.length}/${daftar.length}</span></div>
       <div class="prog" aria-hidden="true"><i style="width:${pk}%"></i></div>
+      ${hadir.length ? `<div class="jalan ${animasi ? 'gerak' : ''}" aria-label="Foto anggota yang hadir"><div class="trek" style="--dur:${Math.max(12, hadir.length * 2.4)}s">${hadir.map(bubble).join('')}${animasi ? `<div class="dup" aria-hidden="true">${hadir.map(bubble).join('')}</div>` : ''}</div></div>` : ''}
       <h3 class="lbl" style="margin-top:4px">Hadir · ${hadir.length} orang</h3>
       ${hadir.length ? `<ul class="daftar">${hadir.map(orang).join('')}</ul>` : '<p class="small muted">Belum ada yang tercatat hadir.</p>'}
       <h3 class="lbl" style="margin-top:4px">Tidak hadir · ${tdk.length} orang</h3>
@@ -699,16 +760,16 @@ function vKehadiran() {
     </div>`;
   }
   return `<div class="wrap">
-  <div class="up"><h1>Kehadiran SSO</h1><p class="small muted">Daftar hadir terbuka untuk semua anggota, supaya kita saling mengingatkan dan saling menguatkan.</p></div>
+  <div class="up"><h1>Kehadiran SSO</h1><p class="small muted">Daftar hadir terbuka untuk semua anggota PMKP, supaya kita saling mengingatkan dan saling menguatkan.</p></div>
   <div class="card up hadirku" style="animation-delay:60ms">
-    <div class="row between"><div><div class="small muted">Kehadiranku</div><div style="font-size:28px;font-weight:800;letter-spacing:-.5px"><span data-to="${me.hadir}">${me.hadir}</span><span class="muted" style="font-size:18px"> / ${esc(me.total)} kegiatan</span></div></div>
+    <div class="row between"><div><div class="small muted">Kehadiranku</div><div style="font-size:28px;font-weight:800;letter-spacing:-.5px"><span data-to="${me.hadir}">${me.hadir}</span><span class="muted" style="font-size:18px"> / ${esc(me.total)} SSO</span></div></div>
       <div class="cincin" style="--p:${pct}"><span>${pct}%</span></div></div>
     <div class="row wrapx" style="gap:6px"><span class="pill t-ok">Hadir ${esc(me.hadir)}</span><span class="pill t-warn">Sakit ${esc(me.sakit)}</span><span class="pill t-izin">Izin ${esc(me.izin)}</span><span class="pill t-bad">Alpa ${esc(me.alpa)}</span></div>
     <p class="small" style="font-weight:600">${esc(pesan)}</p>
   </div>
   ${a.berikutnya ? `<div class="warmcard up" style="animation-delay:120ms"><div class="k">Kegiatan berikutnya</div><p style="font-weight:800;font-size:16px">${esc(a.berikutnya.nama)}</p><p class="small">${esc(fmtTgl(a.berikutnya.tanggal, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}. Catat di kalendermu, ya!</p></div>` : ''}
-  ${ks.length ? `<div class="row wrapx up" style="gap:8px;animation-delay:150ms" role="tablist" aria-label="Pilih kegiatan">${ks.map((x) => `<button class="chip" data-act="keg-lihat" data-id="${esc(x.id)}" aria-pressed="${x.id === S.kegLihat}">${esc(fmtTgl(x.tanggal, { day: 'numeric', month: 'short' }))}</button>`).join('')}</div>` : ''}
-  ${detail}
+  ${ks.length ? `<div class="tabs up" style="animation-delay:140ms"><button class="chip" data-act="hadir-mode" data-id="sso" aria-pressed="${mode === 'sso'}">Per SSO</button><button class="chip" data-act="hadir-mode" data-id="rekap" aria-pressed="${mode === 'rekap'}">Rekap semua SSO</button></div>` : ''}
+  ${isi}
   <div class="verse up" style="animation-delay:220ms"><div class="k">Bertumbuh bersama</div><blockquote>“Dan marilah kita saling memperhatikan supaya kita saling mendorong dalam kasih dan dalam pekerjaan baik. Janganlah kita menjauhkan diri dari pertemuan-pertemuan ibadah kita …”</blockquote><cite>Ibrani 10:24–25</cite>
     <button class="vb" data-act="ajak" style="align-self:flex-start">${I.share} Ajak teman yang belum hadir</button></div>
   </div>${navPeserta('kehadiran')}`;
@@ -727,7 +788,20 @@ async function olahFoto(file) {
   let q = 0.86, out = c.toDataURL('image/jpeg', q);
   while (out.length > 140000 && q > 0.35) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
   if (!FOTO_OK.test(out) || out.length > 150000) throw new Error('Foto gagal diproses. Coba foto lain.');
+  return { besar: out, kecil: kecilkan(c) };
+}
+function kecilkan(sumber) {
+  const k = document.createElement('canvas'); k.width = k.height = 72;
+  const x = k.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 72, 72); x.drawImage(sumber, 0, 0, 72, 72);
+  let q = 0.75, out = k.toDataURL('image/jpeg', q); while (out.length > 19000 && q > 0.3) { q -= 0.1; out = k.toDataURL('image/jpeg', q); }
   return out;
+}
+async function lengkapiFotoKecil() {
+  const d = S.data; if (!d || !d.foto || d.ada_foto_kecil !== false || S.fixThumb) return; S.fixThumb = true;
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = d.foto; });
+    const r = await api.pesertaSimpanFoto(S.token, d.foto, kecilkan(img)); if (r && r.ok) d.ada_foto_kecil = true;
+  } catch (e) { /* abaikan; dicoba lagi saat masuk berikutnya */ }
 }
 async function unduhBlob(blob, nama) {
   const a = document.createElement('a'); const u = URL.createObjectURL(blob);
@@ -868,9 +942,10 @@ function pratinjau() {
   const d = bacaSkrining(f);
   const p = S.list.find((x) => x.id === f.elements.peserta.value);
   if (!d.sistolik || !d.diastolik) { pv.innerHTML = '<p class="small muted">Isi tensi untuk melihat interpretasi.</p>'; return; }
-  const k = hasilKartu(d, p ? p.jenis_kelamin : 'L');
+  const umur = p ? umurPada(p.tanggal_lahir, d.tanggal || isoLokal()) : null;
+  const k = hasilKartu(d, p ? p.jenis_kelamin : 'L', umur);
   const ss = saranSistem(d.sistolik, d.diastolik, d.nadi || 0, d.parq_ada_ya);
-  pv.innerHTML = `<p class="small"><b>Rata-rata tensi: ${esc(d.sistolik)}/${esc(d.diastolik)} mmHg</b></p>
+  pv.innerHTML = `<p class="small"><b>Rata-rata tensi: ${esc(d.sistolik)}/${esc(d.diastolik)} mmHg</b>${umur !== null ? ' · usia ' + esc(umur) + ' th' : ' · <span class="muted">tanggal lahir belum diisi peserta</span>'}</p>
     ${k.map((x) => `<div class="row between small"><span>${esc(x.label)}</span><span class="pill t-${x.k[0]}">${esc(x.k[1])}</span></div>`).join('')}
     <div class="small" style="border-radius:10px;padding:10px;background:${ss[0] === 'tunda' ? 'var(--bad-bg)' : ss[0] === 'ringan' ? 'var(--warn-bg)' : 'var(--ok-bg)'}">${esc(ss[1])}</div>`;
 }
@@ -1011,7 +1086,7 @@ function salah(form, msg) { const e = form.querySelector('#err'); if (e) { e.tex
 async function salin(teks, pesan) { try { await navigator.clipboard.writeText(teks); toast(pesan); } catch (e) { toast('Tidak bisa menyalin otomatis. Salin manual, ya.'); } }
 
 function gantiAyat() { const v = $('.verse', app); if (v) v.outerHTML = kartuAyat(true); }
-async function keluarPeserta(msg) { const t = S.token; S.token = null; S.data = null; S.absenSaya = null; S.tips = {}; S.open = null; store.set('sso_t', null); if (t) api.pesertaLogout(t); toast(msg || 'Kamu sudah keluar. Sampai jumpa di SSO berikutnya!'); ke('masuk'); }
+async function keluarPeserta(msg) { const t = S.token; S.token = null; S.data = null; S.absenSaya = null; S.fixThumb = false; S.hadirMode = 'sso'; S.tips = {}; S.open = null; store.set('sso_t', null); if (t) api.pesertaLogout(t); toast(msg || 'Kamu sudah keluar. Sampai jumpa di SSO berikutnya!'); ke('masuk'); }
 async function keluarPetugas(msg) { await api.adminLogout(); S.admin = null; S.list = []; S.pins = null; S.pinBaru = null; S.versiPin = null; S.absen = []; S.rekap = []; toast(msg || 'Petugas sudah keluar.'); ke('petugas'); }
 
 const AKSI = {
@@ -1024,14 +1099,20 @@ const AKSI = {
   'buka': (el) => {
     const id = el.dataset.id; S.open = S.open === id ? null : id;
     $$('.res[aria-expanded=true]', app).forEach((b) => { b.setAttribute('aria-expanded', 'false'); const d = b.querySelector('.det'); if (d) d.remove(); });
-    if (S.open) { const k = hasilKartu(S.data.skrining[S.data.skrining.length - 1], S.data.jk).find((x) => x.id === id); el.setAttribute('aria-expanded', 'true'); el.insertAdjacentHTML('beforeend', `<div class="det up" style="animation-duration:.3s">${esc(k.k[3])}</div>`); }
+    if (S.open) { const ls = S.data.skrining[S.data.skrining.length - 1]; const k = hasilKartu(ls, S.data.jk, umurPada(S.data.tanggal_lahir, ls.tanggal)).find((x) => x.id === id); el.setAttribute('aria-expanded', 'true'); el.insertAdjacentHTML('beforeend', `<div class="det up" style="animation-duration:.3s">${esc(k.k[3])}</div>`); }
   },
   'tip': (el) => { const id = el.dataset.id; S.tips[id] = !S.tips[id]; el.setAttribute('aria-pressed', S.tips[id]); el.closest('.tip').classList.toggle('on', S.tips[id]); const n = Object.values(S.tips).filter(Boolean).length; const p = el.closest('.card').querySelector('.tiny.muted'); if (p) p.textContent = 'Centang yang ingin kamu coba minggu ini · ' + n + ' dipilih.'; if (S.tips[id]) toast('Mantap! Kita cek bareng di SSO berikutnya.'); },
   'metrik': (el) => { S.metric = el.dataset.id; render(true); },
   'ajak': () => salin('Yuk ikut Sukacita Olahraga (SSO) PMKP bulan depan! Olahraga bareng + cek kesehatan gratis.', 'Ajakan disalin. Kirim ke temanmu!'),
   'edu': (el) => { S.eduCat = el.dataset.id; render(true); },
   'keluar': () => keluarPeserta(),
-  'keg-lihat': (el) => { S.kegLihat = Number(el.dataset.id) || el.dataset.id; render(true); },
+  'keg-lihat': (el) => { S.kegLihat = Number(el.dataset.id); render(true); },
+  'hadir-mode': (el) => { S.hadirMode = el.dataset.id; render(true); },
+  'sel-ket': (el) => {
+    const a = S.absenSaya; const k = a && a.kegiatan[Number(el.dataset.i)]; if (!k) return;
+    const x = detailKeg(a, k).find((y) => String(y.n) === el.dataset.n); if (!x) return;
+    toast(namaDepan(x.nama) + ' · SSO ' + k.no + ': ' + STATUS_HADIR[x.status].label + (x.keterangan ? ' — ' + x.keterangan : x.status === 'A' ? ' (tanpa keterangan)' : ''));
+  },
   'form-massal': () => { S.formMassal = !S.formMassal; S.formTambah = false; $('#tab').innerHTML = tPeserta(); const t = $('#mas'); if (t) t.focus(); },
   'pin-tampil': async (el) => {
     if (S.pins) { S.pins = null; $('#tab').innerHTML = tPeserta(); return; }
@@ -1078,7 +1159,7 @@ const AKSI = {
   },
   'hapus-foto': async (el) => {
     sibuk(el, true, '…');
-    try { const r = await api.pesertaSimpanFoto(S.token, null); if (!r.ok) { toast(r.pesan); sibuk(el, false); return; } S.data.foto = null; toast('Foto dihapus.'); render(true); }
+    try { const r = await api.pesertaSimpanFoto(S.token, null, null); if (!r.ok) { toast(r.pesan); sibuk(el, false); return; } S.data.foto = null; S.absenSaya = null; toast('Foto dihapus.'); render(true); }
     catch (e) { toast(e.message); sibuk(el, false); }
   },
   'keluar-petugas': () => keluarPetugas(),
@@ -1092,7 +1173,7 @@ const AKSI = {
     modal(`<h2>${esc(p.nama_lengkap)}</h2><p class="small muted">Memuat riwayat…</p>`);
     try {
       const r = await api.riwayat(p.id);
-      modal(`<div class="row between"><div><h2>${esc(p.nama_lengkap)}</h2><p class="small muted"><span class="kode">${esc(p.kode)}</span>${S.pins && S.pins[p.id] ? ' · PIN <span class="kode">' + esc(S.pins[p.id]) + '</span>' : ''} · ${esc(p.bidang || 'Bidang –')} · ${p.jenis_kelamin === 'P' ? 'Perempuan' : 'Laki-laki'}${p.terkunci ? ' · <b style="color:var(--bad)">login terkunci</b>' : ''}</p></div><button class="iconbtn" data-act="tutup" aria-label="Tutup">✕</button></div>
+      modal(`<div class="row between"><div><h2>${esc(p.nama_lengkap)}</h2><p class="small muted"><span class="kode">${esc(p.kode)}</span>${S.pins && S.pins[p.id] ? ' · PIN <span class="kode">' + esc(S.pins[p.id]) + '</span>' : ''} · ${esc(p.bidang || 'Bidang –')} · ${p.jenis_kelamin === 'P' ? 'Perempuan' : 'Laki-laki'}${p.tanggal_lahir ? ' · ' + esc(umurPada(p.tanggal_lahir)) + ' th' : ''}${p.terkunci ? ' · <b style="color:var(--bad)">login terkunci</b>' : ''}</p></div><button class="iconbtn" data-act="tutup" aria-label="Tutup">✕</button></div>
       ${r.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Tanggal</th><th class="num">Tensi</th><th class="num">Nadi</th><th class="num">IMT</th><th class="num">LP</th><th>Status</th></tr></thead><tbody>${r.map((s) => `<tr><td>${esc(fmtTgl(s.tanggal))}</td><td class="num">${esc(s.sistolik)}/${esc(s.diastolik)}</td><td class="num">${esc(s.nadi ?? '–')}</td><td class="num">${esc(angka(imtDari(s), 1))}</td><td class="num">${esc(angka(s.lingkar_pinggang_cm, 0))}</td><td>${esc(s.status_olahraga)}${s.parq_ada_ya ? ' · PAR-Q+' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Belum ada riwayat skrining.</p>'}
       <details class="ubah"><summary class="small" style="font-weight:700;cursor:pointer">Ubah nama, bidang, atau jenis kelamin</summary>
         <form data-form="ubah" data-id="${esc(p.id)}" novalidate style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
@@ -1135,9 +1216,9 @@ app.addEventListener('change', async (e) => {
     const box = $('.avbox', app); if (box) box.classList.add('loading');
     try {
       const foto = await olahFoto(f);
-      const r = await api.pesertaSimpanFoto(S.token, foto);
+      const r = await api.pesertaSimpanFoto(S.token, foto.besar, foto.kecil);
       if (!r || !r.ok) throw new Error((r && r.pesan) || 'Foto gagal disimpan.');
-      S.data.foto = foto; render(true); toast('Foto profil diperbarui!');
+      S.data.foto = foto.besar; S.data.ada_foto_kecil = true; S.absenSaya = null; render(true); toast('Foto profil diperbarui!');
     } catch (er) { if (box) box.classList.remove('loading'); toast(er.message); }
   }
 });
@@ -1164,6 +1245,15 @@ const FORM = {
     const r = await api.pesertaSimpanKuesioner(S.token, d);
     if (!r || !r.ok) { sibuk(btn, false); return salah(f, (r && r.pesan) || 'Gagal menyimpan.'); }
     S.data.kuesioner = d; toast('Terima kasih! Saranmu sudah diperbarui.'); ke('beranda');
+  },
+  async 'tgl-lahir'(f, btn) {
+    const tg = f.elements.tgl.value;
+    if (!tg) return salah(f, 'Pilih tanggal lahirmu.');
+    const u = umurPada(tg); if (tg > isoLokal() || u < 10 || u > 80) return salah(f, 'Tanggal lahir belum benar. Periksa tahun lahirmu.');
+    sibuk(btn, true, 'Menyimpan…');
+    const r = await api.pesertaSimpanTglLahir(S.token, tg);
+    if (!r || !r.ok) { sibuk(btn, false); return salah(f, (r && r.pesan) || 'Gagal menyimpan.'); }
+    S.data.tanggal_lahir = tg; render(true); toast('Tanggal lahir tersimpan. Interpretasi menyesuaikan usiamu.');
   },
   async 'ganti-pin'(f, btn) {
     const lama = f.elements.lama.value.trim(), baru = f.elements.baru.value.trim(), ulang = f.elements.ulang.value.trim();

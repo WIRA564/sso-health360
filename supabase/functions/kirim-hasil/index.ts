@@ -57,7 +57,12 @@ function katNadi(n: number): Kat {
   if (n < 60) return ['warn', 'Agak lambat', 'Sering normal pada orang terlatih.', 'Nadi di bawah 60 bisa normal pada orang yang rutin berolahraga. Beri tahu petugas bila kamu pusing atau lemas.'];
   return ['ok', 'Normal', 'Jantung istirahatmu tenang.', 'Nadi istirahat dewasa umumnya 60-100 kali/menit. Olahraga teratur biasanya membuatnya makin efisien.'];
 }
-function katIMT(v: number): Kat {
+function umurPada(lahir: string | null, pada: string): number | null {
+  if (!lahir) return null; const [y1, m1, d1] = lahir.slice(0, 10).split('-').map(Number), [y2, m2, d2] = pada.slice(0, 10).split('-').map(Number);
+  return y2 - y1 - ((m2 < m1 || (m2 === m1 && d2 < d1)) ? 1 : 0);
+}
+function katIMT(v: number, umur: number | null = null): Kat {
+  if (umur !== null && umur < 18) return ['info', 'Pakai IMT/U', 'Usia di bawah 18: baca dengan grafik IMT menurut umur.', 'Untuk usia di bawah 18 tahun, IMT dinilai dengan grafik IMT menurut umur dan jenis kelamin (IMT/U, standar WHO yang dipakai Kemenkes), bukan batas dewasa. Minta petugas atau tenaga kesehatan membacakannya.'];
   const det = 'IMT = berat (kg) dibagi tinggi kuadrat (m). Rentang sehat ' + RENTANG_IMT + '. IMT tidak membedakan otot dan lemak, jadi baca bersama lingkar pinggang.';
   if (KEMENKES) {
     if (v < 17) return ['warn', 'Sangat kurus', 'Konsultasikan pola makanmu.', det];
@@ -71,26 +76,28 @@ function katIMT(v: number): Kat {
   if (v < 25) return ['warn', 'Berlebih', 'Atur makan & tambah gerak.', det];
   return ['warn', 'Obesitas', 'Atur makan & tambah gerak bertahap.', det];
 }
-function katLP(v: number, jk: string): Kat {
+function katLP(v: number, jk: string, umur: number | null = null): Kat {
+  if (umur !== null && umur < 16) return ['info', 'Pakai persentil', 'Usia di bawah 16: baca dengan tabel persentil.', 'Untuk usia di bawah 16 tahun, lingkar pinggang dibandingkan dengan tabel persentil menurut umur, bukan batas dewasa.'];
   const batas = jk === 'P' ? 80 : 90;
   const det = 'Lingkar pinggang menggambarkan lemak perut. Batas sehat orang Asia: pria < 90 cm, wanita < 80 cm.';
   return v >= batas ? ['warn', 'Di atas batas', 'Kurangi gula & tambah gerak.', det] : ['ok', 'Normal', 'Batas sehat ' + (jk === 'P' ? 'wanita' : 'pria') + ' < ' + batas + ' cm.', det];
 }
-function hasil(s: Sk, jk: string) {
+function hasil(s: Sk, jk: string, umur: number | null = null) {
   const out: { label: string; nilai: string; unit: string; k: Kat }[] = [];
   out.push({ label: 'Tekanan darah', nilai: s.sistolik + '/' + s.diastolik, unit: 'mmHg', k: katTD(s.sistolik, s.diastolik) });
   if (s.nadi) out.push({ label: 'Denyut nadi istirahat', nilai: String(s.nadi), unit: 'kali/menit', k: katNadi(s.nadi) });
   const imt = imtDari(s);
-  if (imt) out.push({ label: 'Indeks Massa Tubuh', nilai: angka(imt, 1), unit: 'kg/m² (BB ' + angka(s.berat_kg, 1) + ' kg, TB ' + angka(s.tinggi_cm, 0) + ' cm)', k: katIMT(imt) });
-  if (s.lingkar_pinggang_cm) out.push({ label: 'Lingkar pinggang', nilai: angka(s.lingkar_pinggang_cm, 0), unit: 'cm', k: katLP(Number(s.lingkar_pinggang_cm), jk) });
+  if (imt) out.push({ label: 'Indeks Massa Tubuh', nilai: angka(imt, 1), unit: 'kg/m² (BB ' + angka(s.berat_kg, 1) + ' kg, TB ' + angka(s.tinggi_cm, 0) + ' cm)', k: katIMT(imt, umur) });
+  if (s.lingkar_pinggang_cm) out.push({ label: 'Lingkar pinggang', nilai: angka(s.lingkar_pinggang_cm, 0), unit: 'cm', k: katLP(Number(s.lingkar_pinggang_cm), jk, umur) });
   return out;
 }
-function saran(s: Sk, jk: string, q: Kues) {
+function saran(s: Sk, jk: string, q: Kues, umur: number | null = null) {
+  const dewasa = umur === null || umur >= 18;
   const t: { id: string; judul: string; isi: string }[] = [];
   if (katTD(s.sistolik, s.diastolik)[0] !== 'ok') t.push({ id: 'garam', judul: 'Kurangi garam & makanan asin', isi: 'Maksimal ±1 sendok teh garam sehari. Kurangi mi instan, gorengan, saus, dan camilan kemasan.' });
   const imt = imtDari(s);
-  if (imt && imt >= BATAS_IMT_LEBIH) t.push({ id: 'gizi', judul: 'Isi piringku', isi: 'Separuh piring sayur & buah, seperempat lauk, seperempat nasi. Kurangi gorengan dan minuman manis.' });
-  if (s.lingkar_pinggang_cm && Number(s.lingkar_pinggang_cm) >= (jk === 'P' ? 80 : 90) && !t.some((x) => x.id === 'gizi')) t.push({ id: 'gizi', judul: 'Kurangi lemak perut', isi: 'Kurangi gula dan gorengan, tambah sayur, dan bergerak rutin minimal 30 menit sehari.' });
+  if (dewasa && imt && imt >= BATAS_IMT_LEBIH) t.push({ id: 'gizi', judul: 'Isi piringku', isi: 'Separuh piring sayur & buah, seperempat lauk, seperempat nasi. Kurangi gorengan dan minuman manis.' });
+  if ((umur === null || umur >= 16) && s.lingkar_pinggang_cm && Number(s.lingkar_pinggang_cm) >= (jk === 'P' ? 80 : 90) && !t.some((x) => x.id === 'gizi')) t.push({ id: 'gizi', judul: 'Kurangi lemak perut', isi: 'Kurangi gula dan gorengan, tambah sayur, dan bergerak rutin minimal 30 menit sehari.' });
   if (q) {
     if (q.tidur_jam !== null && Number(q.tidur_jam) < 7) t.push({ id: 'tidur', judul: 'Tidur 7-9 jam', isi: 'Rata-rata tidurmu ' + angka(q.tidur_jam, 1).replace(',0', '') + ' jam. Coba tidur 30 menit lebih awal dan jauhkan HP sebelum tidur.' });
     if (q.olahraga_hari !== null && Number(q.olahraga_hari) < 3) t.push({ id: 'gerak', judul: 'Bergerak 150 menit per minggu', isi: 'Misalnya jalan cepat 30 menit, 5 hari seminggu. Naik tangga juga dihitung!' });
@@ -125,11 +132,12 @@ const hariIniWIB = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0
 const C = {
   teal: rgb(0.059, 0.361, 0.302), tealSoft: rgb(0.863, 0.922, 0.898), orange: rgb(0.941, 0.541, 0.294), orangeInk: rgb(0.643, 0.278, 0.059),
   warm: rgb(1, 0.957, 0.918), ink: rgb(0.09, 0.129, 0.118), muted: rgb(0.29, 0.341, 0.325), line: rgb(0.882, 0.906, 0.894), soft: rgb(0.953, 0.965, 0.957),
-  ok: rgb(0.114, 0.42, 0.247), okBg: rgb(0.89, 0.957, 0.918), warn: rgb(0.478, 0.29, 0), warnBg: rgb(0.992, 0.941, 0.835), bad: rgb(0.639, 0.153, 0.11), badBg: rgb(0.984, 0.894, 0.882), white: rgb(1, 1, 1),
+  ok: rgb(0.114, 0.42, 0.247), okBg: rgb(0.89, 0.957, 0.918), warn: rgb(0.478, 0.29, 0), warnBg: rgb(0.992, 0.941, 0.835), bad: rgb(0.639, 0.153, 0.11), badBg: rgb(0.984, 0.894, 0.882), white: rgb(1, 1, 1), info: rgb(0.184, 0.373, 0.702), infoBg: rgb(0.918, 0.941, 0.984),
 };
-const tingkat = (t: string) => t === 'ok' ? [C.ok, C.okBg] : t === 'bad' ? [C.bad, C.badBg] : [C.warn, C.warnBg];
+const tingkat = (t: string) => t === 'ok' ? [C.ok, C.okBg] : t === 'bad' ? [C.bad, C.badBg] : t === 'info' ? [C.info, C.infoBg] : [C.warn, C.warnBg];
 
-export async function buatPdf(p: { nama: string; kode: string; jk: string }, s: Sk, riwayat: Sk[], q: Kues, ayat: { teks: string; referensi: string } | null) {
+export async function buatPdf(p: { nama: string; kode: string; jk: string; lahir?: string | null }, s: Sk, riwayat: Sk[], q: Kues, ayat: { teks: string; referensi: string } | null) {
+  const umur = umurPada(p.lahir || null, s.tanggal);
   const doc = await PDFDocument.create();
   doc.setTitle('Ringkasan Hasil Skrining SSO Health360 - ' + p.nama);
   doc.setAuthor('SSO Health360 · PMKP UNDIP'); doc.setSubject('Hasil skrining kesehatan (bukan diagnosis)'); doc.setCreator('SSO Health360');
@@ -177,7 +185,7 @@ export async function buatPdf(p: { nama: string; kode: string; jk: string }, s: 
   // --- identitas ---
   const st = STATUS[s.status_olahraga] || STATUS.ringan;
   page.drawRectangle({ x: M, y: y - 74, width: LEBAR, height: 74, color: C.soft });
-  const kol = [['Nama', p.nama], ['Kode peserta', p.kode], ['Tanggal pemeriksaan', tgl(s.tanggal)]];
+  const kol = [['Nama', p.nama], [umur !== null ? 'Kode peserta · Usia' : 'Kode peserta', p.kode + (umur !== null ? '  ·  ' + umur + ' th' : '')], ['Tanggal pemeriksaan', tgl(s.tanggal)]];
   kol.forEach(([l, v], i) => { const x = M + 14 + i * (LEBAR / 3); tulis(l, x, y - 20, { sz: 8.5, c: C.muted }); tulis(bungkus(v, B, 11, LEBAR / 3 - 22)[0] || '', x, y - 35, { f: B, sz: 11 }); });
   tulis('Status olahraga (keputusan petugas):', M + 14, y - 60, { sz: 9, c: C.muted });
   pill(st[1], M + 14 + F.widthOfTextAtSize('Status olahraga (keputusan petugas):', 9) + 8, y - 60, st[0]);
@@ -188,7 +196,7 @@ export async function buatPdf(p: { nama: string; kode: string; jk: string }, s: 
   const kolX = [M, M + 150, M + 268];
   y -= 6; tulis('PEMERIKSAAN', kolX[0] + 8, y - 4, { f: B, sz: 8, c: C.muted }); tulis('HASIL', kolX[1], y - 4, { f: B, sz: 8, c: C.muted }); tulis('KATEGORI & PENJELASAN SINGKAT', kolX[2], y - 4, { f: B, sz: 8, c: C.muted });
   y -= 12;
-  for (const h of hasil(s, p.jk)) {
+  for (const h of hasil(s, p.jk, umur)) {
     const det = bungkus(h.k[2] + ' ' + h.k[3], F, 9, W - M - kolX[2] - 4);
     const unit = bungkus(h.unit, F, 8.5, 110);
     const tinggi = Math.max(28 + det.length * 12, 30 + unit.length * 11) + 6;
@@ -203,7 +211,7 @@ export async function buatPdf(p: { nama: string; kode: string; jk: string }, s: 
     y -= tinggi;
   }
   page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.8, color: C.line });
-  y -= 4; paragraf('Hijau = baik · Kuning = pantau & cek ulang · Merah = temui petugas atau tenaga kesehatan.', { sz: 8.5, c: C.muted });
+  y -= 4; paragraf('Hijau = baik · Kuning = pantau & cek ulang · Merah = temui petugas atau tenaga kesehatan · Biru = dibaca dengan grafik menurut umur.' + (umur === null ? ' Tanggal lahir belum diisi di Profil, sehingga interpretasi memakai batas dewasa.' : ''), { sz: 8.5, c: C.muted });
 
   if (s.catatan_untuk_peserta) {
     const baris = bungkus(s.catatan_untuk_peserta, F, 10, LEBAR - 28); const h = 30 + baris.length * 14;
@@ -229,7 +237,7 @@ export async function buatPdf(p: { nama: string; kode: string; jk: string }, s: 
 
   // --- saran ---
   judul('Langkah kecil untukmu');
-  for (const t of saran(s, p.jk, q)) {
+  for (const t of saran(s, p.jk, q, umur)) {
     cukup(34); y -= 16; page.drawCircle({ x: M + 4, y: y + 3.5, size: 2.6, color: C.orange });
     tulis(t.judul, M + 14, y, { f: B, sz: 10 }); paragraf(t.isi, { x: M + 14, lebar: LEBAR - 14, sz: 9.5, c: C.muted, jarak: 13 });
   }
@@ -269,12 +277,12 @@ const escHtml = (v: string) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&am
 const samarkan = (e: string) => { const [u, d] = e.split('@'); return (u.length <= 2 ? u[0] : u.slice(0, 2)) + '***@' + d; };
 function b64(bytes: Uint8Array) { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); }
 
-async function kirimEmail(ke: string, nama: string, s: Sk, jk: string, pdf: Uint8Array, namaFile: string) {
+async function kirimEmail(ke: string, nama: string, s: Sk, jk: string, pdf: Uint8Array, namaFile: string, umur: number | null = null) {
   const key = Deno.env.get('BREVO_API_KEY'), dari = Deno.env.get('EMAIL_PENGIRIM');
   if (!key || !dari) return { status: 'belum_aktif' };
   const td = katTD(s.sistolik, s.diastolik); const st = STATUS[s.status_olahraga] || STATUS.ringan;
   const depan = nama.trim().split(/\s+/)[0];
-  const baris = hasil(s, jk).map((h) => `<tr><td style="padding:6px 0;color:#4A5753">${escHtml(h.label)}</td><td style="padding:6px 0;font-weight:700">${escHtml(h.nilai)} <span style="font-weight:400;color:#4A5753;font-size:12px">${escHtml(h.unit.split(' (')[0])}</span></td><td style="padding:6px 0;font-weight:700;color:${h.k[0] === 'ok' ? '#1D6B3F' : h.k[0] === 'bad' ? '#A3271C' : '#7A4A00'}">${escHtml(h.k[1])}</td></tr>`).join('');
+  const baris = hasil(s, jk, umur).map((h) => `<tr><td style="padding:6px 0;color:#4A5753">${escHtml(h.label)}</td><td style="padding:6px 0;font-weight:700">${escHtml(h.nilai)} <span style="font-weight:400;color:#4A5753;font-size:12px">${escHtml(h.unit.split(' (')[0])}</span></td><td style="padding:6px 0;font-weight:700;color:${h.k[0] === 'ok' ? '#1D6B3F' : h.k[0] === 'bad' ? '#A3271C' : h.k[0] === 'info' ? '#2F5FB3' : '#7A4A00'}">${escHtml(h.k[1])}</td></tr>`).join('');
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:auto;color:#17211E">
   <div style="background:#0F5C4D;color:#fff;padding:20px 22px;border-radius:14px 14px 0 0"><div style="font-size:18px;font-weight:700">SSO Health360</div><div style="font-size:12px;color:#BFE3D6">Sukacita Olahraga · PMKP UNDIP</div></div>
   <div style="border:1px solid #E1E7E4;border-top:0;padding:22px;border-radius:0 0 14px 14px">
@@ -328,7 +336,7 @@ if (import.meta.main) Deno.serve(async (req) => {
       pesertaId = body.peserta_id; pemicu = 'petugas';
     } else return json(req, { status: 'error', pesan: 'Permintaan tidak dikenal.' }, 400);
 
-    const { data: p } = await sb.from('peserta').select('id, nama_lengkap, jenis_kelamin, kode, email, email_setuju_at').eq('id', pesertaId).maybeSingle();
+    const { data: p } = await sb.from('peserta').select('id, nama_lengkap, jenis_kelamin, kode, email, email_setuju_at, tanggal_lahir').eq('id', pesertaId).maybeSingle();
     if (!p) return json(req, { status: 'error', pesan: 'Peserta tidak ditemukan.' }, 404);
     const { data: rw } = await sb.from('skrining').select('id, tanggal, sistolik, diastolik, nadi, berat_kg, tinggi_cm, lingkar_pinggang_cm, status_olahraga, catatan_untuk_peserta, dibuat').eq('peserta_id', pesertaId).order('tanggal', { ascending: false }).order('dibuat', { ascending: false }).limit(12);
     const riwayat = (rw || []) as Sk[];
@@ -340,7 +348,7 @@ if (import.meta.main) Deno.serve(async (req) => {
     const doy = Math.floor((d.getTime() - Date.UTC(d.getUTCFullYear(), 0, 0)) / 86400000);
     const ayat = daftar.length ? daftar[doy % daftar.length] : null;
 
-    const pdf = await buatPdf({ nama: p.nama_lengkap, kode: p.kode, jk: p.jenis_kelamin }, s, riwayat, q as Kues, ayat);
+    const pdf = await buatPdf({ nama: p.nama_lengkap, kode: p.kode, jk: p.jenis_kelamin, lahir: p.tanggal_lahir }, s, riwayat, q as Kues, ayat);
     const namaFile = 'Hasil-SSO-' + p.kode + '-' + s.tanggal + '.pdf';
     if (aksi === 'unduh') return new Response(pdf as unknown as BodyInit, { headers: { ...cors(req), 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${namaFile}"`, 'Cache-Control': 'no-store' } });
 
@@ -350,7 +358,7 @@ if (import.meta.main) Deno.serve(async (req) => {
       const { count: c24 } = await sb.from('log_email').select('id', { count: 'exact', head: true }).eq('peserta_id', pesertaId).eq('pemicu', 'peserta').eq('status', 'terkirim').gt('waktu', new Date(Date.now() - 24 * 3600e3).toISOString());
       if ((c10 || 0) >= 1 || (c24 || 0) >= 5) return json(req, { status: 'tunggu', pesan: 'PDF baru saja dikirim. Cek kotak masuk/spam, atau coba lagi 10 menit lagi.' }, 429);
     }
-    const r = await kirimEmail(p.email, p.nama_lengkap, s, p.jenis_kelamin, pdf, namaFile);
+    const r = await kirimEmail(p.email, p.nama_lengkap, s, p.jenis_kelamin, pdf, namaFile, umurPada(p.tanggal_lahir, s.tanggal));
     await sb.from('log_email').insert({ peserta_id: pesertaId, skrining_id: s.id, pemicu, status: r.status, keterangan: (r as { keterangan?: string }).keterangan || null });
     if (r.status === 'terkirim') return json(req, { status: 'terkirim', ke: samarkan(p.email) });
     if (r.status === 'belum_aktif') return json(req, { status: 'belum_aktif', pesan: 'Pengiriman email belum diaktifkan panitia. Kamu tetap bisa mengunduh PDF.' });
