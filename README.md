@@ -48,6 +48,7 @@ Buat file baru di `supabase/migrations/` dengan nama `TAHUNBULANTANGGALJAMMENIT0
 - **Rekap anggota**: jumlah hadir/sakit/izin/alpa per orang, diurutkan dari yang paling sering alpa, plus tombol salin pesan pengingat.
 - Peserta melihat menu **Kehadiran**: rekap pribadi + daftar hadir/tidak hadir semua anggota beserta keterangan (transparan; hasil kesehatan tetap privat).
 - **Tampilkan PIN** di tab Peserta: salinan PIN disimpan terenkripsi (kunci di Supabase Vault), tersembunyi lagi otomatis setelah 2 menit, dan setiap pembukaan tercatat di `log_audit`. Peserta lama yang dibuat sebelum fitur ini perlu **Atur ulang PIN** sekali agar PIN-nya bisa ditampilkan.
+- **Ganti PIN mandiri**: peserta mengganti PIN di menu Profil (wajib PIN lama; tolak PIN lemah; perangkat lain otomatis keluar). Beranda menampilkan pengingat selama peserta masih memakai PIN dari petugas. Dashboard petugas memeriksa perubahan tiap 30 detik, memperbarui PIN yang tampil, dan memberi label "diganti peserta".
 - **Tambah banyak sekaligus**: tempel daftar `Nama ; L/P ; Bidang` (atau 3 kolom dari Excel).
 
 ## Mendaftarkan admin pertama

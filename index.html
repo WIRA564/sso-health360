@@ -131,6 +131,12 @@ table.absen td{vertical-align:middle}
 .cincin span{width:48px;height:48px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-weight:800;font-size:14px}
 .bnav div{grid-template-columns:repeat(5,minmax(0,1fr))!important}
 @media(max-width:600px){.grid4 .stat b{font-size:20px}.stack.absen td{padding-inline-start:6.5em}.stack.absen td::before{width:6em;margin-inline-start:-6.5em}}
+.pinbanner{display:flex;gap:10px;align-items:center;padding:14px 16px;border-radius:18px;background:var(--warn-bg);color:var(--warn);text-decoration:none;font-weight:500;font-size:13.5px;line-height:1.45;transition:transform .15s}
+.pinbanner:hover{transform:translateY(-1px)}.pinbanner b{font-weight:800}.pinbanner span{flex:1}
+form.sorot{box-shadow:0 0 0 2px var(--orange),0 8px 24px rgba(240,138,75,.18)}
+.pinrow input{letter-spacing:3px;text-align:center}
+@media(max-width:600px){.grid3.pinrow{grid-template-columns:1fr}}
+.kilat{animation:kilat 1.2s ease 3}@keyframes kilat{50%{background:var(--warm);box-shadow:0 0 0 4px var(--warm);border-radius:6px}}
 .alert{border-radius:18px;padding:16px;background:var(--bad-bg);color:var(--bad);display:flex;gap:12px;align-items:flex-start;font-size:13.5px;line-height:1.5}
 .warmcard{background:var(--warm);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:10px}
 .warmcard .k{font-size:12px;font-weight:700;letter-spacing:.4px;color:var(--orange-ink)}

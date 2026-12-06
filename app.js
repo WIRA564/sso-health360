@@ -114,6 +114,8 @@ function supaApi() {
     setKehadiran: (k, id, st, ket) => rpc('admin_set_kehadiran', { p_kegiatan: k, p_peserta: id, p_status: st, p_keterangan: ket || null }),
     rekapKehadiran: () => rpc('admin_rekap_kehadiran'),
     pesertaAbsensi: (t) => rpc('peserta_absensi', { p_token: t }),
+    pesertaGantiPin: (t, lama, baru) => rpc('peserta_ganti_pin', { p_token: t, p_pin_lama: lama, p_pin_baru: baru }),
+    versiPin: () => rpc('admin_versi_pin'),
     resetPin: (id) => rpc('admin_reset_pin', { p_peserta: id }),
     hapusPeserta: (id) => rpc('admin_hapus_peserta', { p_peserta: id }),
     simpanSkrining: (id, d) => rpc('admin_simpan_skrining', { p_peserta: id, p_data: d }),
@@ -176,7 +178,7 @@ function demoApi() {
       const id = sesiId(t); const p = id && db.peserta.find((x) => x.id === id);
       if (!p) return { ok: false, pesan: 'Sesi berakhir. Silakan masuk lagi.' };
       const sk = db.skrining.filter((x) => x.peserta_id === id).sort(urut).slice(-24).map((x) => Object.assign({}, x));
-      return { ok: true, nama: p.nama_lengkap, jk: p.jenis_kelamin, kode: p.kode, bidang: p.bidang || null, email: p.email || null, foto: p.foto || null, skrining: sk, kuesioner: db.kuesioner[id] ? Object.assign({}, db.kuesioner[id]) : null };
+      return { ok: true, nama: p.nama_lengkap, jk: p.jenis_kelamin, kode: p.kode, bidang: p.bidang || null, pin_bawaan: p.pin_oleh !== 'peserta', email: p.email || null, foto: p.foto || null, skrining: sk, kuesioner: db.kuesioner[id] ? Object.assign({}, db.kuesioner[id]) : null };
     },
     async pesertaSimpanKuesioner(t, d) { await wait(); const id = sesiId(t); if (!id) return { ok: false, pesan: 'Sesi berakhir.' }; db.kuesioner[id] = Object.assign({}, d); return { ok: true }; },
     async pesertaLogout(t) { delete db.sesi[t]; },
@@ -226,6 +228,16 @@ function demoApi() {
       return db.peserta.map((p) => { const h = db.hadir.filter((x) => x.p === p.id && ks.includes(x.k)); const c = (st) => h.filter((x) => x.st === st).length; return { id: p.id, nama_lengkap: p.nama_lengkap, bidang: p.bidang || null, total: ks.length, hadir: c('H'), sakit: c('S'), izin: c('I'), alpa: ks.length - c('H') - c('S') - c('I') }; })
         .sort((a, b) => b.alpa - a.alpa || a.hadir - b.hadir || a.nama_lengkap.localeCompare(b.nama_lengkap));
     },
+    async pesertaGantiPin(t, lama, baru) {
+      await wait(500); const id = sesiId(t); const p = id && db.peserta.find((x) => x.id === id); if (!p) return { ok: false, pesan: 'Sesi berakhir. Silakan masuk lagi.' };
+      if (p.pin !== lama) return { ok: false, pesan: 'PIN lama salah.' };
+      if (!/^\d{6}$/.test(baru)) return { ok: false, pesan: 'PIN baru harus 6 angka.' };
+      if (baru === lama) return { ok: false, pesan: 'PIN baru tidak boleh sama dengan PIN lama.' };
+      if (pinLemah(baru)) return { ok: false, pesan: 'PIN terlalu mudah ditebak (angka sama semua atau berurutan). Pilih PIN lain.' };
+      p.pin = baru; p.pin_oleh = 'peserta'; p.pin_diubah = new Date().toISOString(); Object.keys(db.sesi).forEach((k) => { if (db.sesi[k].id === id && k !== t) delete db.sesi[k]; });
+      return { ok: true };
+    },
+    async versiPin() { wajib('admin', 'petugas'); return db.peserta.map((p) => p.pin_diubah || '').sort().pop() + ':' + db.peserta.length; },
     async pesertaAbsensi(t) {
       await wait(250); const id = sesiId(t); if (!id) return { ok: false, pesan: 'Sesi berakhir. Silakan masuk lagi.' };
       const hari = isoLokal(); const lalu = db.kegiatan.filter((k) => k.tanggal <= hari).sort((a, b) => b.tanggal.localeCompare(a.tanggal));
@@ -244,7 +256,7 @@ function demoApi() {
       const q = String(c).toLowerCase();
       return db.peserta.filter((p) => !q || p.nama_lengkap.toLowerCase().includes(q) || p.kode.toLowerCase().includes(q))
         .sort((a, b) => a.nama_lengkap.localeCompare(b.nama_lengkap))
-        .map((p) => { const sk = db.skrining.filter((s) => s.peserta_id === p.id).sort(urut); return { id: p.id, kode: p.kode, nama_lengkap: p.nama_lengkap, jenis_kelamin: p.jenis_kelamin, jumlah_cek: sk.length, terakhir: sk.length ? sk[sk.length - 1].tanggal : null, terkunci: p.kunci > Date.now(), ada_email: !!p.email, bidang: p.bidang || null, pin_tersimpan: true }; });
+        .map((p) => { const sk = db.skrining.filter((s) => s.peserta_id === p.id).sort(urut); return { id: p.id, kode: p.kode, nama_lengkap: p.nama_lengkap, jenis_kelamin: p.jenis_kelamin, jumlah_cek: sk.length, terakhir: sk.length ? sk[sk.length - 1].tanggal : null, terkunci: p.kunci > Date.now(), ada_email: !!p.email, bidang: p.bidang || null, pin_tersimpan: true, pin_oleh: p.pin_oleh || 'petugas', pin_diubah: p.pin_diubah || null }; });
     },
     async tambahPeserta(n, jk, setuju, bidang) {
       wajib('admin', 'petugas'); await wait(400);
@@ -255,7 +267,7 @@ function demoApi() {
       const p = { id: uid(), kode, nama_lengkap: nama, jenis_kelamin: jk, bidang: String(bidang || '').trim() || null, pin: acakPin(), gagal: 0, kunci: 0 };
       db.peserta.push(p); return { id: p.id, kode: p.kode, pin: p.pin };
     },
-    async resetPin(id) { wajib('admin', 'petugas'); await wait(300); const p = db.peserta.find((x) => x.id === id); if (!p) throw new Error('Peserta tidak ditemukan.'); p.pin = acakPin(); p.gagal = 0; p.kunci = 0; Object.keys(db.sesi).forEach((k) => { if (db.sesi[k].id === id) delete db.sesi[k]; }); return { pin: p.pin }; },
+    async resetPin(id) { wajib('admin', 'petugas'); await wait(300); const p = db.peserta.find((x) => x.id === id); if (!p) throw new Error('Peserta tidak ditemukan.'); p.pin = acakPin(); p.pin_oleh = 'petugas'; p.pin_diubah = new Date().toISOString(); p.gagal = 0; p.kunci = 0; Object.keys(db.sesi).forEach((k) => { if (db.sesi[k].id === id) delete db.sesi[k]; }); return { pin: p.pin }; },
     async hapusPeserta(id) { wajib('admin'); await wait(300); db.peserta = db.peserta.filter((p) => p.id !== id); db.skrining = db.skrining.filter((s) => s.peserta_id !== id); delete db.kuesioner[id]; },
     async simpanSkrining(id, d) {
       wajib('admin', 'petugas'); await wait(400);
@@ -388,6 +400,22 @@ setInterval(() => {
   else if (S.admin) { keluarPetugas('Petugas keluar otomatis karena tidak ada aktivitas.'); }
 }, 30000);
 
+/* ---------- sinkron PIN otomatis di dashboard petugas (tiap 30 detik) ---------- */
+setInterval(async () => {
+  if (!S.admin || S.admin.peran === 'pengurus' || S.tab !== 'peserta' || rute() !== 'petugas' || document.visibilityState !== 'visible') return;
+  try {
+    const v = await api.versiPin(); if (!S.versiPin) { S.versiPin = v; return; } if (v === S.versiPin) return;
+    S.versiPin = v;
+    const lama = {}; S.list.forEach((p) => { lama[p.id] = p.pin_diubah; });
+    S.list = await api.daftarPeserta(S.cari);
+    const ganti = S.list.filter((p) => p.pin_oleh === 'peserta' && p.pin_diubah && p.pin_diubah !== lama[p.id] && p.id in lama);
+    if (S.pins) { S.pins = await api.daftarPin(); S.pinBaru = {}; ganti.forEach((p) => { S.pinBaru[p.id] = true; }); }
+    const sibukKetik = document.activeElement && app.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    if (!sibukKetik && !S.formTambah && !S.formMassal && $('#tab')) $('#tab').innerHTML = tPeserta();
+    if (ganti.length) toast((ganti.length === 1 ? namaDepan(ganti[0].nama_lengkap) : ganti.length + ' peserta') + ' baru saja mengganti PIN.' + (S.pins ? '' : ' Tekan “Tampilkan PIN” untuk melihat.'));
+  } catch (e) { /* jaringan putus: coba lagi nanti */ }
+}, 30000);
+
 const PESERTA_VIEWS = ['beranda', 'perjalanan', 'kehadiran', 'edukasi', 'kuesioner', 'profil'];
 function rute() { return (location.hash || '#masuk').slice(1) || 'masuk'; }
 function ke(h) { if (location.hash === '#' + h) render(); else location.hash = h; }
@@ -510,6 +538,7 @@ function vBeranda() {
   return `<div class="wrap">
   <div class="row between up"><div class="row">${LOGO(40)}<div><h1 style="font-size:22px">Hai, ${esc(namaDepan(d.nama))}!</h1><div class="tiny muted">${esc(d.nama)} · <span class="kode">${esc(d.kode)}</span></div></div></div>
     <a href="#profil" class="avlink" aria-label="Buka profil saya">${avatar(d, 42)}</a></div>
+  ${d.pin_bawaan ? `<a class="pinbanner up" href="#profil" style="animation-delay:120ms">${I.lock}<span><b>Amankan akunmu:</b> kamu masih memakai PIN dari petugas. Ganti PIN agar hasil kesehatanmu hanya bisa kamu buka.</span>${I.right}</a>` : ''}
   ${kartuAyat(true)}
   ${isi}
   <div class="card"><div class="row between"><h2>Langkah kecil untukmu</h2>${d.kuesioner ? '<a class="small" href="#kuesioner">Ubah jawaban</a>' : ''}</div>
@@ -611,6 +640,19 @@ function vProfil() {
       ${d.foto ? '<button class="btn sm ghost" data-act="hapus-foto">Hapus foto</button>' : ''}</div>
     <p class="tiny muted">Foto dipotong persegi &amp; dikecilkan otomatis di HP-mu sebelum disimpan. Hanya terlihat olehmu.</p>
   </div>
+  <form class="card up ${d.pin_bawaan ? 'sorot' : ''}" data-form="ganti-pin" id="gantiPin" style="animation-delay:90ms" novalidate>
+    <div class="row" style="align-items:flex-start"><div class="pdfic">${I.lock}</div><div style="flex:1"><h2 style="font-size:17px">Ganti PIN</h2>
+      <p class="small muted">${d.pin_bawaan ? 'Kamu masih memakai PIN dari petugas. Ganti dengan PIN pilihanmu sendiri.' : '✓ Kamu sudah memakai PIN pilihanmu sendiri.'}</p></div></div>
+    <div class="grid3 pinrow">
+      <div><label class="lbl" for="pl">PIN lama</label><input id="pl" name="lama" class="pinin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" placeholder="••••••"></div>
+      <div><label class="lbl" for="pb">PIN baru</label><input id="pb" name="baru" class="pinin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6" placeholder="••••••"></div>
+      <div><label class="lbl" for="pu">Ulangi PIN baru</label><input id="pu" name="ulang" class="pinin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6" placeholder="••••••"></div>
+    </div>
+    <label class="row small" style="cursor:pointer"><input type="checkbox" data-input="lihat-pin-baru"> Tampilkan angka</label>
+    <p class="tiny" style="background:var(--warm);border-radius:10px;padding:10px 12px;color:var(--ink)">PIN 6 angka, bukan angka sama semua atau berurutan. <b>Jangan pakai PIN ATM atau HP-mu.</b> Petugas SSO tetap bisa melihat PIN ini untuk membantu kalau kamu lupa.</p>
+    <div id="err" class="err" role="alert" hidden></div>
+    <button class="btn" type="submit">Simpan PIN baru</button>
+  </form>
   <form class="card up" data-form="email" style="animation-delay:120ms" novalidate>
     <div class="row" style="align-items:flex-start"><div class="pdfic">${I.mail}</div><div style="flex:1"><h2 style="font-size:17px">Kirim hasil ke email</h2>
       <p class="small muted">Setiap petugas selesai mencatat hasil cekmu, PDF ringkasannya otomatis dikirim ke email ini.</p></div></div>
@@ -628,6 +670,8 @@ function vProfil() {
   </div>${navPeserta('profil')}`;
 }
 
+function pinLemah(v) { return /^(\d)\1{5}$/.test(v) || '01234567890'.includes(v) || '09876543210'.includes(v); }
+const fmtWaktu = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
 const STATUS_HADIR = {
   H: { label: 'Hadir', cls: 't-ok' }, S: { label: 'Sakit', cls: 't-warn' }, I: { label: 'Izin', cls: 't-izin' }, A: { label: 'Alpa', cls: 't-bad' }
 };
@@ -745,7 +789,7 @@ function vPetugas() {
 async function muatTab() {
   const box = $('#tab'); if (!box) return;
   try {
-    if (S.tab === 'peserta') { S.list = await api.daftarPeserta(S.cari); box.innerHTML = tPeserta(); }
+    if (S.tab === 'peserta') { S.list = await api.daftarPeserta(S.cari); box.innerHTML = tPeserta(); try { S.versiPin = await api.versiPin(); } catch (e) { /* abaikan */ } }
     else if (S.tab === 'skrining') { if (!S.list.length) S.list = await api.daftarPeserta(''); box.innerHTML = tSkrining(); pratinjau(); }
     else if (S.tab === 'statistik') { S.stat = await api.statistik(BATAS_IMT_LEBIH); box.innerHTML = tStatistik(); }
     else if (S.tab === 'ayat') { S.ayatAdmin = await api.daftarAyat(); box.innerHTML = tAyat(); }
@@ -780,11 +824,12 @@ function tPeserta() {
     <p class="tiny muted">Kode dan PIN dibuat acak oleh sistem. PIN bisa dilihat lagi lewat tombol “Tampilkan PIN”.</p>
   </form>` : ''}
   <div class="card"><div><label class="lbl" for="cari">Cari nama atau kode</label><input id="cari" data-input="cari" value="${esc(S.cari)}" placeholder="ketik lalu tunggu sebentar…" autocomplete="off"></div>
-  <div class="row between wrapx"><span class="tiny muted">${S.pins ? 'PIN terlihat · otomatis disembunyikan lagi dalam 2 menit' : 'PIN disembunyikan'}</span>
+  <div class="row between wrapx"><span class="tiny muted">${S.pins ? 'PIN terlihat · otomatis disembunyikan lagi dalam 2 menit' : 'PIN disembunyikan'} · daftar diperbarui otomatis bila peserta mengganti PIN</span>
     <button class="btn sm ghost" data-act="pin-tampil">${I.eye} ${S.pins ? 'Sembunyikan PIN' : 'Tampilkan PIN'}</button></div>
   ${L.length ? `<table class="stack"><thead><tr><th class="num">No</th><th>Kode</th><th>PIN</th><th>Nama lengkap</th><th>Bidang</th><th>JK</th><th class="num">Cek</th><th>Terakhir</th><th></th></tr></thead><tbody>
     ${L.map((p, i) => `<tr class="click" data-act="detail" data-id="${esc(p.id)}"><td data-l="No" class="num">${i + 1}</td><td data-l="Kode"><span class="kode">${esc(p.kode)}</span></td>
-      <td data-l="PIN">${S.pins ? (S.pins[p.id] ? `<span class="kode pinv">${esc(S.pins[p.id])}</span> <button class="iconbtn mini" data-act="salin-pin" data-id="${esc(p.id)}" aria-label="Salin kode dan PIN ${esc(p.nama_lengkap)}">${I.share}</button>` : '<span class="tiny muted">atur ulang PIN dulu</span>') : '<span class="kode muted">••••••</span>'}</td><td data-l="Nama"><b>${esc(p.nama_lengkap)}</b>${p.ada_email ? ' <span class="pill t-ok" title="Hasil dikirim otomatis ke email peserta">✉ email</span>' : ''}${p.terkunci ? ' <span class="pill t-bad">Terkunci</span>' : ''}</td><td data-l="Bidang">${esc(p.bidang || '–')}</td><td data-l="JK">${esc(p.jenis_kelamin)}</td><td data-l="Cek" class="num">${esc(p.jumlah_cek)}</td><td data-l="Terakhir">${esc(fmtTgl(p.terakhir))}</td>
+      <td data-l="PIN">${S.pins ? (S.pins[p.id] ? `<span class="kode pinv ${S.pinBaru && S.pinBaru[p.id] ? 'kilat' : ''}">${esc(S.pins[p.id])}</span> <button class="iconbtn mini" data-act="salin-pin" data-id="${esc(p.id)}" aria-label="Salin kode dan PIN ${esc(p.nama_lengkap)}">${I.share}</button>` : '<span class="tiny muted">atur ulang PIN dulu</span>') : '<span class="kode muted">••••••</span>'}
+        ${p.pin_oleh === 'peserta' ? `<div><span class="pill t-izin" title="Diganti peserta ${esc(fmtWaktu(p.pin_diubah))}">diganti peserta · ${esc(fmtWaktu(p.pin_diubah))}</span></div>` : ''}</td><td data-l="Nama"><b>${esc(p.nama_lengkap)}</b>${p.ada_email ? ' <span class="pill t-ok" title="Hasil dikirim otomatis ke email peserta">✉ email</span>' : ''}${p.terkunci ? ' <span class="pill t-bad">Terkunci</span>' : ''}</td><td data-l="Bidang">${esc(p.bidang || '–')}</td><td data-l="JK">${esc(p.jenis_kelamin)}</td><td data-l="Cek" class="num">${esc(p.jumlah_cek)}</td><td data-l="Terakhir">${esc(fmtTgl(p.terakhir))}</td>
       <td><button class="btn sm ghost" data-act="ke-skrining" data-id="${esc(p.id)}">Input skrining</button></td></tr>`).join('')}
   </tbody></table>` : '<p class="muted">Belum ada peserta. Tekan “Tambah peserta”.</p>'}</div>`;
 }
@@ -967,7 +1012,7 @@ async function salin(teks, pesan) { try { await navigator.clipboard.writeText(te
 
 function gantiAyat() { const v = $('.verse', app); if (v) v.outerHTML = kartuAyat(true); }
 async function keluarPeserta(msg) { const t = S.token; S.token = null; S.data = null; S.absenSaya = null; S.tips = {}; S.open = null; store.set('sso_t', null); if (t) api.pesertaLogout(t); toast(msg || 'Kamu sudah keluar. Sampai jumpa di SSO berikutnya!'); ke('masuk'); }
-async function keluarPetugas(msg) { await api.adminLogout(); S.admin = null; S.list = []; S.pins = null; S.absen = []; S.rekap = []; toast(msg || 'Petugas sudah keluar.'); ke('petugas'); }
+async function keluarPetugas(msg) { await api.adminLogout(); S.admin = null; S.list = []; S.pins = null; S.pinBaru = null; S.versiPin = null; S.absen = []; S.rekap = []; toast(msg || 'Petugas sudah keluar.'); ke('petugas'); }
 
 const AKSI = {
   'muat-ulang': () => location.reload(),
@@ -1073,7 +1118,8 @@ app.addEventListener('input', (e) => {
   if (e.target.closest('form[data-form=skrining]')) pratinjau();
   if (e.target.id === 'mas') { const m = bacaMassal(e.target.value); const pv = $('#masPv'); if (pv) pv.innerHTML = m.n ? `<b>${m.hasil.length}</b> anggota siap disimpan${m.salahB.length ? ` · <span style="color:var(--bad)">baris ${esc(m.salahB.slice(0, 8).join(', '))}${m.salahB.length > 8 ? '…' : ''} belum sesuai format</span>` : ''}` : 'Belum ada baris.'; }
   if (e.target.dataset.input === 'abs-cari') { clearTimeout(cariTimer); const v = e.target.value; cariTimer = setTimeout(() => { S.absCari = v.trim().slice(0, 60); const pos = e.target.selectionStart; $('#tab').innerHTML = tAbsensi(); const c = $('input[data-input=abs-cari]'); if (c) { c.focus(); c.setSelectionRange(pos, pos); } }, 300); }
-  if (e.target.id === 'pin') e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+  if (e.target.id === 'pin' || e.target.classList.contains('pinin')) e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+  if (e.target.dataset.input === 'lihat-pin-baru') $$('.pinin', app).forEach((x) => { x.type = e.target.checked ? 'text' : 'password'; });
 });
 app.addEventListener('change', async (e) => {
   if (e.target.closest('form[data-form=skrining]')) pratinjau();
@@ -1118,6 +1164,19 @@ const FORM = {
     const r = await api.pesertaSimpanKuesioner(S.token, d);
     if (!r || !r.ok) { sibuk(btn, false); return salah(f, (r && r.pesan) || 'Gagal menyimpan.'); }
     S.data.kuesioner = d; toast('Terima kasih! Saranmu sudah diperbarui.'); ke('beranda');
+  },
+  async 'ganti-pin'(f, btn) {
+    const lama = f.elements.lama.value.trim(), baru = f.elements.baru.value.trim(), ulang = f.elements.ulang.value.trim();
+    if (!/^\d{6}$/.test(lama)) return salah(f, 'Isi PIN lama (6 angka).');
+    if (!/^\d{6}$/.test(baru)) return salah(f, 'PIN baru harus 6 angka.');
+    if (baru !== ulang) return salah(f, 'Ulangi PIN baru belum sama.');
+    if (baru === lama) return salah(f, 'PIN baru tidak boleh sama dengan PIN lama.');
+    if (pinLemah(baru)) return salah(f, 'PIN terlalu mudah ditebak (angka sama semua atau berurutan). Pilih PIN lain.');
+    sibuk(btn, true, 'Menyimpan…');
+    const r = await api.pesertaGantiPin(S.token, lama, baru);
+    if (!r || !r.ok) { sibuk(btn, false); f.elements.lama.value = ''; if (r && /Sesi berakhir/.test(r.pesan || '')) return keluarPeserta(r.pesan); return salah(f, (r && r.pesan) || 'Gagal mengganti PIN.'); }
+    S.data.pin_bawaan = false; render(true);
+    toast('PIN berhasil diganti. Gunakan PIN baru saat masuk berikutnya.');
   },
   async email(f, btn) {
     const em = f.elements.email.value.trim(); const setuju = f.elements.setuju.checked;
