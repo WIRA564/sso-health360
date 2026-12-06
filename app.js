@@ -50,6 +50,8 @@ const I = {
   vote: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M6 20V10l6-6 6 6v10"/><path d="M9.5 13.5l1.8 1.8 3.4-3.6"/></svg>',
   x: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   img: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>',
+  bel: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>',
+  wa: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>',
   spark: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 2l1.9 5.7L18.6 9.6l-5.7 1.9L11 17.2l-1.9-5.7L3.4 9.6l5.7-1.9z"/><path d="M18.5 14l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z" opacity=".75"/></svg>',
   kirim: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l16-8-6 16-2.6-6.4z"/><path d="M11.4 13.6L20 4"/></svg>',
   suara: (on) => '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>' + (on ? '<path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>' : '<path d="M17 9l5 6M22 9l-5 6"/>') + '</svg>',
@@ -141,6 +143,24 @@ function supaApi() {
     ulasan: () => rpc('admin_ulasan'),
     absenCepat: (k, ids) => rpc('admin_absen_cepat', { p_kegiatan: k, p_hadir: ids }),
     tambahDok: (d) => rpc('admin_tambah_dok', { p_kegiatan: d.kegiatan, p_path: d.path, p_pratinjau: d.pratinjau, p_jenis: d.jenis, p_nama: d.nama, p_mime: d.mime, p_ukuran: d.ukuran, p_lebar: d.lebar || null, p_tinggi: d.tinggi || null, p_ket: d.ket || null }),
+    pesertaPengumuman: (t) => rpc('peserta_pengumuman', { p_token: t }),
+    pesertaBacaPengumuman: (t, id) => rpc('peserta_baca_pengumuman', { p_token: t, p_id: id }),
+    pesertaSimpanWa: (t, wa, s) => rpc('peserta_simpan_wa', { p_token: t, p_wa: wa, p_setuju: s }),
+    daftarPengumuman: () => rpc('admin_daftar_pengumuman'),
+    simpanPengumuman: (id, d) => rpc('admin_simpan_pengumuman', { p_id: id, p_data: d }),
+    async hapusPengumuman(id) { const r = await rpc('admin_hapus_pengumuman', { p_id: id }); try { if (r && r.foto && r.foto.length) await sb.storage.from('pengumuman').remove(r.foto); } catch (e) { /* abaikan */ } },
+    ubahWa: (id, wa) => rpc('admin_ubah_wa', { p_peserta: id, p_wa: wa || null }),
+    simpanWaMassal: (d) => rpc('admin_simpan_wa_massal', { p_daftar: d }),
+    catatWa: (pid, n, mode) => rpc('admin_catat_wa', { p_pengumuman: pid || null, p_jumlah: n, p_mode: mode }).catch(() => {}),
+    async unggahInfo(path, blob) { const { error } = await sb.storage.from('pengumuman').upload(path, blob, { contentType: 'image/jpeg', upsert: false, cacheControl: '31536000' }); if (error) throw new Error('Foto gagal diunggah: ' + (error.message || '')); },
+    fotoInfo: (p) => CFG.supabaseUrl.replace(/\/$/, '') + '/storage/v1/object/public/pengumuman/' + String(p).split('/').map(encodeURIComponent).join('/'),
+    async hapusFotoInfo(paths) { try { await sb.storage.from('pengumuman').remove(paths); } catch (e) { /* abaikan */ } },
+    async kirimWa(body) { const { data } = await sb.auth.getSession(); const jwt = data && data.session && data.session.access_token; if (!jwt) throw new Error('Sesi petugas berakhir. Masuk lagi.');
+      const r = await fetch(CFG.supabaseUrl.replace(/\/$/, '') + '/functions/v1/kirim-wa', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.supabaseAnonKey, Authorization: 'Bearer ' + jwt }, body: JSON.stringify(body) }).catch(() => null);
+      if (!r) throw new Error('Gagal terhubung ke server.'); return r.json().catch(() => ({ status: 'error', pesan: 'Respons server tidak terbaca.' })); },
+    async tulisWa(info, instruksi) { const { data } = await sb.auth.getSession(); const jwt = data && data.session && data.session.access_token;
+      const r = await fetch(CFG.supabaseUrl.replace(/\/$/, '') + '/functions/v1/asisten', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.supabaseAnonKey, Authorization: 'Bearer ' + (jwt || CFG.supabaseAnonKey) }, body: JSON.stringify({ mode: 'tulis_wa', info, instruksi }) }).catch(() => null);
+      if (!r) return { status: 'error' }; return r.json().catch(() => ({ status: 'error' })); },
     tambahDok2: (d) => rpc('admin_tambah_dok2', { p_kegiatan: d.kegiatan, p_path: d.path, p_pratinjau: d.pratinjau, p_jpg: d.jpg || null, p_jenis: d.jenis, p_nama: d.nama, p_mime: d.mime, p_ukuran: d.ukuran, p_ukuran_jpg: d.ukuranJpg || null, p_lebar: d.lebar || null, p_tinggi: d.tinggi || null, p_ket: d.ket || null }),
     async asisten(t, riwayat, pakaiHasil) {
       const r = await fetch(CFG.supabaseUrl.replace(/\/$/, '') + '/functions/v1/asisten', {
@@ -208,6 +228,13 @@ function demoApi() {
   [['p2', 2, 'Sabtu pagi lebih enak'], ['p3', 3, null], ['p4', 2, 'Setelah UAS ya']].forEach(([pp, m, kom]) => db.suara.push({ pol: 900, p: pp, m, kom, w: new Date().toISOString() }));
   [['p2', 5, 'Seru! Tambah games kelompok', false], ['p4', 4, 'Airnya kurang, mohon disiapkan lebih banyak', true]].forEach(([pp, b, kr, an]) => db.ulasan.push({ k: 100, p: pp, b, kr, an, w: new Date().toISOString() }));
   db.skrining.push({ id: uid(), peserta_id: 'p2', tanggal: tgl(0), sistolik: 112, diastolik: 72, nadi: 72, berat_kg: 52, tinggi_cm: 158, lingkar_pinggang_cm: 70, lingkar_lengan_cm: 24.5, parq_ada_ya: false, status_olahraga: 'boleh', catatan_untuk_peserta: null, dibuat: '9' });
+  db.baca = {}; db.fotoInfo = {}; db.infoId = 2;
+  { const f = (a, b, t) => 'data:image/svg+xml;base64,' + btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><defs><linearGradient id="g" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="1200" height="800" fill="url(#g)"/><path d="M0 620 L300 300 L520 520 L760 220 L1200 640 L1200 800 L0 800Z" fill="rgba(15,60,45,.75)"/><circle cx="950" cy="170" r="70" fill="#FFD27A"/><text x="60" y="760" font-family="sans-serif" font-size="56" fill="#fff">${t}</text></svg>`);
+    const d = new Date(); d.setDate(d.getDate() + 6); const h = isoLokal(d);
+    db.info = [{ id: 1, judul: 'SSO Desember: Hiking Curug Lawe', jenis: 'kegiatan', tanggal: h, jam_mulai: '05:30:00', jam_selesai: '11:00:00', lokasi: 'Basecamp Curug Lawe, Gunungpati', maps_url: 'https://www.google.com/maps/search/?api=1&query=Curug+Lawe+Semarang', bawa: ['Air minum 1,5 L', 'Sepatu tidak licin', 'Jas hujan', 'Bekal sarapan', 'Obat pribadi'], isi: 'Titik kumpul di depan gedung FK pukul 05.00, berangkat bersama naik motor.\n- Iuran parkir & tiket Rp15.000\n- Ibadah singkat di lokasi\n- Pulang ±11.00', peringatan: 'Jangan ikut trekking bila demam, nyeri dada, atau tensi ≥140/90. Jalur licin saat hujan; ikuti arahan panitia.', kontak: 'Wira (Mikat) 0812-3456-7890', foto: ['demo/1', 'demo/2'], tampil_popup: true, aktif: true },
+      { id: 2, judul: 'Isi nomor WhatsApp untuk pengingat', jenis: 'info', tanggal: null, jam_mulai: null, jam_selesai: null, lokasi: null, maps_url: null, bawa: [], isi: 'Mulai bulan ini panitia mengirim pengingat SSO lewat WhatsApp. Isi nomormu di menu **Profil** ya!', peringatan: null, kontak: null, foto: [], tampil_popup: false, aktif: true }];
+    db.fotoInfo['demo/1'] = f('#7EC8E3', '#CFEFD9', 'Curug Lawe'); db.fotoInfo['demo/2'] = f('#F7C59F', '#9DD6C3', 'Jalur trekking');
+    db.peserta[0].no_wa = '6281234567890'; }
   let admin = null;
   const contohGaleri = () => {
     const warna = [['#0F5C4D', '#F08A4B'], ['#2F5FB3', '#9DD6C3'], ['#C2551B', '#FFD3B0'], ['#1D6B3F', '#F5B300'], ['#5B3FA0', '#F08A4B']];
@@ -242,7 +269,7 @@ function demoApi() {
       const id = sesiId(t); const p = id && db.peserta.find((x) => x.id === id);
       if (!p) return { ok: false, pesan: 'Sesi berakhir. Silakan masuk lagi.' };
       const sk = db.skrining.filter((x) => x.peserta_id === id).sort(urut).slice(-24).map((x) => Object.assign({}, x));
-      return { ok: true, nama: p.nama_lengkap, jk: p.jenis_kelamin, kode: p.kode, bidang: p.bidang || null, pin_bawaan: p.pin_oleh !== 'peserta', tanggal_lahir: p.tanggal_lahir || null, ada_foto_kecil: !!p.foto_kecil, email: p.email || null, foto: p.foto || null, skrining: sk, kuesioner: db.kuesioner[id] ? Object.assign({}, db.kuesioner[id]) : null };
+      return { ok: true, nama: p.nama_lengkap, jk: p.jenis_kelamin, kode: p.kode, bidang: p.bidang || null, pin_bawaan: p.pin_oleh !== 'peserta', tanggal_lahir: p.tanggal_lahir || null, ada_foto_kecil: !!p.foto_kecil, email: p.email || null, no_wa: p.no_wa || null, foto: p.foto || null, skrining: sk, kuesioner: db.kuesioner[id] ? Object.assign({}, db.kuesioner[id]) : null };
     },
     async pesertaSimpanKuesioner(t, d) { await wait(); const id = sesiId(t); if (!id) return { ok: false, pesan: 'Sesi berakhir.' }; db.kuesioner[id] = Object.assign({}, d); return { ok: true }; },
     async pesertaLogout(t) { delete db.sesi[t]; },
@@ -315,6 +342,24 @@ function demoApi() {
     async galeriPetugas() { wajib('admin', 'petugas', 'pengurus'); await wait(200); return { ok: true, berlaku: 3600, item: contohGaleri() }; },
     async tambahDok() { throw new Error('Unggah dokumentasi hanya tersedia di versi online.'); },
     async tambahDok2() { throw new Error('Unggah dokumentasi hanya tersedia di versi online.'); },
+    async pesertaPengumuman(t) { await wait(200); const id = sesiId(t); if (!id) return { ok: false, sesi: true }; const h = isoLokal();
+      return { ok: true, item: db.info.filter((x) => x.aktif).map((x) => Object.assign({}, x, { dibaca: (db.baca[id] || []).includes(x.id) })).sort((a, b) => ((a.tanggal && a.tanggal < h) - (b.tanggal && b.tanggal < h)) || String(a.tanggal || '').localeCompare(String(b.tanggal || ''))) }; },
+    async pesertaBacaPengumuman(t, pid) { const id = sesiId(t); if (!id) return { ok: false }; db.baca[id] = Array.from(new Set((db.baca[id] || []).concat(pid))); return { ok: true }; },
+    async pesertaSimpanWa(t, wa) { await wait(); const id = sesiId(t); const p = id && db.peserta.find((x) => x.id === id); if (!p) return { ok: false, pesan: 'Sesi berakhir.' }; const d = String(wa || '').replace(/\D/g, ''); if (!d) { p.no_wa = null; return { ok: true, no_wa: null }; } const v = d.startsWith('0') ? '62' + d.slice(1) : d.startsWith('8') ? '62' + d : d; if (!/^62\d{8,13}$/.test(v)) return { ok: false, pesan: 'Nomor WhatsApp belum benar. Contoh: 081234567890' }; p.no_wa = v; return { ok: true, no_wa: v }; },
+    async daftarPengumuman() { wajib('admin', 'petugas', 'pengurus'); await wait(200); return db.info.map((x) => { const ol = Object.keys(db.baca).filter((k) => db.baca[k].includes(x.id)); return Object.assign({}, x, { dibaca: ol.length, dibaca_oleh: ol }); }); },
+    async simpanPengumuman(id, d) { wajib('admin', 'petugas'); await wait(300); if (!d.judul || d.judul.length < 3) throw new Error('Judul minimal 3 huruf.');
+      const v = { judul: d.judul, jenis: d.jenis || 'kegiatan', tanggal: d.tanggal || null, jam_mulai: d.jam_mulai || null, jam_selesai: d.jam_selesai || null, lokasi: d.lokasi || null, maps_url: d.maps_url || null, bawa: d.bawa || [], isi: d.isi || null, peringatan: d.peringatan || null, kontak: d.kontak || null, foto: d.foto || [], tampil_popup: d.tampil_popup !== false, aktif: d.aktif !== false };
+      if (!id) { const x = Object.assign({ id: ++db.infoId }, v); db.info.push(x); return { id: x.id }; }
+      const x = db.info.find((y) => y.id === id); if (!x) throw new Error('Pengumuman tidak ditemukan.'); Object.assign(x, v); if (d.umumkan_ulang) Object.keys(db.baca).forEach((k) => { db.baca[k] = db.baca[k].filter((z) => z !== id); }); return { id }; },
+    async hapusPengumuman(id) { wajib('admin', 'petugas'); await wait(); db.info = db.info.filter((x) => x.id !== id); },
+    async ubahWa(id, wa) { wajib('admin', 'petugas'); const p = db.peserta.find((x) => x.id === id); const d = String(wa || '').replace(/\D/g, ''); p.no_wa = d ? (d.startsWith('0') ? '62' + d.slice(1) : d) : null; return { no_wa: p.no_wa }; },
+    async simpanWaMassal(list) { wajib('admin', 'petugas'); await wait(300); let ok = 0; list.forEach((r) => { const p = db.peserta.find((x) => x.id === r.id); if (p) { p.no_wa = r.wa; ok++; } }); return { ok, salah: list.length - ok }; },
+    async catatWa() {},
+    async unggahInfo(path, blob) { await wait(150); db.fotoInfo[path] = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); }); },
+    fotoInfo: (p) => db.fotoInfo[p] || p,
+    async hapusFotoInfo() {},
+    async kirimWa() { await wait(300); return { status: 'belum_aktif' }; },
+    async tulisWa() { await wait(600); return { status: 'belum_aktif' }; },
     async asisten() { await wait(500); return { status: 'belum_aktif' }; },
     async unggah() { throw new Error('Unggah dokumentasi hanya tersedia di versi online.'); },
     async ubahKetDok() { await wait(); },
@@ -384,7 +429,7 @@ function demoApi() {
       const q = String(c).toLowerCase();
       return db.peserta.filter((p) => !q || p.nama_lengkap.toLowerCase().includes(q) || p.kode.toLowerCase().includes(q))
         .sort((a, b) => a.nama_lengkap.localeCompare(b.nama_lengkap))
-        .map((p) => { const sk = db.skrining.filter((s) => s.peserta_id === p.id).sort(urut); return { id: p.id, kode: p.kode, nama_lengkap: p.nama_lengkap, jenis_kelamin: p.jenis_kelamin, jumlah_cek: sk.length, terakhir: sk.length ? sk[sk.length - 1].tanggal : null, terkunci: p.kunci > Date.now(), ada_email: !!p.email, bidang: p.bidang || null, pin_tersimpan: true, pin_oleh: p.pin_oleh || 'petugas', pin_diubah: p.pin_diubah || null, tanggal_lahir: p.tanggal_lahir || null }; });
+        .map((p) => { const sk = db.skrining.filter((s) => s.peserta_id === p.id).sort(urut); return { id: p.id, kode: p.kode, nama_lengkap: p.nama_lengkap, jenis_kelamin: p.jenis_kelamin, jumlah_cek: sk.length, terakhir: sk.length ? sk[sk.length - 1].tanggal : null, terkunci: p.kunci > Date.now(), ada_email: !!p.email, no_wa: p.no_wa || null, bidang: p.bidang || null, pin_tersimpan: true, pin_oleh: p.pin_oleh || 'petugas', pin_diubah: p.pin_diubah || null, tanggal_lahir: p.tanggal_lahir || null }; });
     },
     async tambahPeserta(n, jk, setuju, bidang) {
       wajib('admin', 'petugas'); await wait(400);
@@ -575,7 +620,7 @@ setInterval(async () => {
   } catch (e) { /* jaringan putus: coba lagi nanti */ }
 }, 30000);
 
-const PESERTA_VIEWS = ['beranda', 'perjalanan', 'kehadiran', 'edukasi', 'kuesioner', 'profil', 'galeri'];
+const PESERTA_VIEWS = ['beranda', 'perjalanan', 'kehadiran', 'edukasi', 'kuesioner', 'profil', 'galeri', 'info'];
 function rute() { return (location.hash || '#masuk').slice(1) || 'masuk'; }
 function ke(h) { if (location.hash === '#' + h) render(); else location.hash = h; }
 window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
@@ -590,11 +635,13 @@ async function render(still) {
       if (r === 'beranda' && (!S.inter || !still)) { try { const it = await api.pesertaInteraksi(S.token); if (it && it.ok) S.inter = it; } catch (e) { /* widget opsional */ } }
       if (r === 'kehadiran' && (!S.absenSaya || !still)) { const a = await api.pesertaAbsensi(S.token); if (!a || !a.ok) { S.token = null; store.set('sso_t', null); toast((a && a.pesan) || 'Sesi berakhir.'); return ke('masuk'); } S.absenSaya = a; }
       if ((r === 'beranda' || r === 'galeri') && (!S.galeri || Date.now() - S.galeriAt > 45 * 60000)) { try { const g = await api.galeriPeserta(S.token); if (g && g.ok) { S.galeri = g.item; S.galeriAt = Date.now(); } } catch (e) { /* galeri opsional */ } }
-      app.innerHTML = ({ beranda: vBeranda, perjalanan: vPerjalanan, kehadiran: vKehadiran, edukasi: vEdukasi, kuesioner: vKuesioner, profil: vProfil, galeri: vGaleri })[r]();
+      if ((r === 'beranda' || r === 'info') && (!S.info || !still)) { try { const g = await api.pesertaPengumuman(S.token); if (g && g.ok) S.info = g.item; } catch (e) { /* pemberitahuan opsional */ } }
+      app.innerHTML = ({ beranda: vBeranda, perjalanan: vPerjalanan, kehadiran: vKehadiran, edukasi: vEdukasi, kuesioner: vKuesioner, profil: vProfil, galeri: vGaleri, info: vInfo })[r]();
       mulaiSlide();
       if (!still) { hitungNaik(); ungkap(); ketik(); }
       lengkapiFotoKecil();
       sorotTarget();
+      if (r === 'beranda' && !still) setTimeout(cekPopupInfo, 900);
     } else if (r === 'petugas') {
       app.innerHTML = S.admin ? vPetugas() : vPetugasMasuk();
       if (S.admin) muatTab();
@@ -703,7 +750,7 @@ function vBeranda() {
   const dipilih = tips.filter((t) => S.tips[t.id]).length;
   return `<div class="wrap">
   <div class="row between up"><div class="row">${LOGO(40)}<div><h1 style="font-size:22px">${esc(sapaan())}, ${esc(namaDepan(d.nama))}! <span class="lambai" aria-hidden="true">👋</span></h1><div class="tiny muted">${esc(d.nama)} · <span class="kode">${esc(d.kode)}</span></div></div></div>
-    <div class="row" style="gap:8px"><button class="aibtn" data-act="ai-buka" aria-label="Buka Asisten SSO">${I.spark}</button><a href="#profil" class="avlink" aria-label="Buka profil saya">${avatar(d, 42)}</a></div></div>
+    <div class="row" style="gap:8px">${tombolBel()}<button class="aibtn" data-act="ai-buka" aria-label="Buka Asisten SSO">${I.spark}</button><a href="#profil" class="avlink" aria-label="Buka profil saya">${avatar(d, 42)}</a></div></div>
   ${d.pin_bawaan ? `<a class="pinbanner up" href="#profil" style="animation-delay:120ms">${I.lock}<span><b>Amankan akunmu:</b> kamu masih memakai PIN dari petugas. Ganti PIN agar hasil kesehatanmu hanya bisa kamu buka.</span>${I.right}</a>` : ''}
   ${slideDok()}
   ${kartuAgen()}
@@ -842,6 +889,7 @@ function vProfil() {
       ${d.email ? '<button type="button" class="btn ghost" data-act="hapus-email">Hapus email</button>' : ''}</div>
     ${d.email ? `<p class="tiny" style="color:var(--ok);font-weight:700">✓ Aktif: hasil berikutnya dikirim ke ${esc(d.email)}</p>` : ''}
   </form>
+  ${kartuWaProfil(d)}
   ${sk.length ? kartuPdf(d) : ''}
   <button class="btn ghost block up" data-act="keluar" style="animation-delay:200ms">${I.out} Keluar</button>
   <p class="tiny muted" style="text-align:center">Nama, bidang &amp; jenis kelamin diatur oleh petugas. Ada yang salah? Hubungi petugas SSO.</p>
@@ -1184,7 +1232,7 @@ function vPetugasMasuk() {
 
 function vPetugas() {
   const a = S.admin;
-  const tabs = a.peran === 'pengurus' ? [['absensi', 'Absensi'], ['vote', 'Vote & Ulasan'], ['statistik', 'Statistik']] : [['peserta', 'Peserta'], ['absensi', 'Absensi'], ['skrining', 'Input skrining'], ['dok', 'Dokumentasi'], ['vote', 'Vote & Ulasan'], ['statistik', 'Statistik'], ['ayat', 'Ayat harian']];
+  const tabs = a.peran === 'pengurus' ? [['absensi', 'Absensi'], ['vote', 'Vote & Ulasan'], ['statistik', 'Statistik']] : [['peserta', 'Peserta'], ['absensi', 'Absensi'], ['info', 'Pengumuman & WA'], ['skrining', 'Input skrining'], ['dok', 'Dokumentasi'], ['vote', 'Vote & Ulasan'], ['statistik', 'Statistik'], ['ayat', 'Ayat harian']];
   if (!tabs.some((t) => t[0] === S.tab)) S.tab = tabs[0][0];
   return `<header class="topbar"><div><div class="row">${LOGO(38, false)}<div><div style="font-weight:800">Petugas SSO Health360</div><div class="tiny muted">${esc(a.nama)} · ${esc(a.peran)}</div></div></div>
     <div class="row wrapx" style="gap:8px"><div class="tabs" role="tablist">${tabs.map(([k, t]) => `<button class="chip" role="tab" data-act="tab" data-id="${k}" aria-selected="${S.tab === k}">${t}</button>`).join('')}</div>
@@ -1201,6 +1249,7 @@ async function muatTab() {
     else if (S.tab === 'ayat') { S.ayatAdmin = await api.daftarAyat(); box.innerHTML = tAyat(); }
     else if (S.tab === 'absensi') { await muatAbsensi(); box.innerHTML = tAbsensi(); }
     else if (S.tab === 'dok') { const [kg, gl] = await Promise.all([api.daftarKegiatan(), api.galeriPetugas()]); S.keg = kg; S.galeri = gl && gl.ok ? gl.item : []; if (!S.keg.some((k) => k.id === S.dokKeg)) S.dokKeg = (S.keg.find((k) => !k.akan_datang) || S.keg[0] || {}).id || null; box.innerHTML = tDok(); api.bersihkanYatim().catch(() => {}); }
+    else if (S.tab === 'info') { const [g, l] = await Promise.all([api.daftarPengumuman(), api.daftarPeserta('')]); S.infoAdm = g; S.list = l; box.innerHTML = tInfo(); }
     else if (S.tab === 'vote') { const [pl, ul] = await Promise.all([api.hasilPolling(), api.ulasan()]); S.pol = pl; S.ul = ul; box.innerHTML = tVote(); }
   } catch (e) { box.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
@@ -1575,7 +1624,7 @@ function salah(form, msg) { const e = form.querySelector('#err'); if (e) { e.tex
 async function salin(teks, pesan) { try { await navigator.clipboard.writeText(teks); toast(pesan); } catch (e) { toast('Tidak bisa menyalin otomatis. Salin manual, ya.'); } }
 
 function gantiAyat() { const v = $('.verse', app); if (v) v.outerHTML = kartuAyat(true); }
-async function keluarPeserta(msg) { tutupLightbox(); clearTimeout(slideTimer); const ai = $('#ai'); if (ai) ai.remove(); S.aiBuka = false; S.aiChat = []; S.aiMode = null; S.aiSibuk = false; document.body.style.overflow = ''; const t = S.token; S.token = null; S.data = null; S.absenSaya = null; S.inter = null; S.galeri = null; S.fabBuka = false; S.fabTab = null; S.fixThumb = false; S.hadirMode = 'sso'; S.tips = {}; S.open = null; store.set('sso_t', null); if (t) api.pesertaLogout(t); toast(msg || 'Kamu sudah keluar. Sampai jumpa di SSO berikutnya!'); ke('masuk'); }
+async function keluarPeserta(msg) { tutupLightbox(); clearTimeout(slideTimer); const ai = $('#ai'); if (ai) ai.remove(); const ifs = $('#infoSheet'); if (ifs) ifs.remove(); S.info = null; S.infoPopupSudah = new Set(); S.aiBuka = false; S.aiChat = []; S.aiMode = null; S.aiSibuk = false; document.body.style.overflow = ''; const t = S.token; S.token = null; S.data = null; S.absenSaya = null; S.inter = null; S.galeri = null; S.fabBuka = false; S.fabTab = null; S.fixThumb = false; S.hadirMode = 'sso'; S.tips = {}; S.open = null; store.set('sso_t', null); if (t) api.pesertaLogout(t); toast(msg || 'Kamu sudah keluar. Sampai jumpa di SSO berikutnya!'); ke('masuk'); }
 async function keluarPetugas(msg) { await api.adminLogout(); S.admin = null; S.list = []; S.pins = null; S.galeri = null; S.antre = []; S.pinBaru = null; S.versiPin = null; S.absen = []; S.rekap = []; toast(msg || 'Petugas sudah keluar.'); ke('petugas'); }
 
 const AKSI = {
@@ -1729,6 +1778,7 @@ const AKSI = {
         <form data-form="ubah" data-id="${esc(p.id)}" novalidate style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
           <div><label class="lbl" for="un">Nama lengkap</label><input id="un" name="nama" maxlength="100" value="${esc(p.nama_lengkap)}"></div>
           <div><label class="lbl" for="ub">Bidang</label><input id="ub" name="bidang" maxlength="40" list="daftarBidang" value="${esc(p.bidang || '')}">${datalistBidang()}</div>
+          <div><label class="lbl" for="uw">Nomor WhatsApp</label><input id="uw" name="wa" type="tel" inputmode="tel" maxlength="20" placeholder="081234567890" value="${p.no_wa ? '0' + esc(p.no_wa.slice(2)) : ''}"></div>
           <div class="seg"><label><input type="radio" name="jk" value="L" ${p.jenis_kelamin === 'L' ? 'checked' : ''}> Laki-laki</label><label><input type="radio" name="jk" value="P" ${p.jenis_kelamin === 'P' ? 'checked' : ''}> Perempuan</label></div>
           <div id="err" class="err" role="alert" hidden></div><button class="btn sm" type="submit">Simpan perubahan</button></form></details>
       <div class="row wrapx"><button class="btn" data-act="ke-skrining" data-id="${esc(p.id)}">Input skrining</button><button class="btn ghost" data-act="reset-pin" data-id="${esc(p.id)}">Atur ulang PIN</button>
@@ -1858,7 +1908,10 @@ const FORM = {
     const id = f.dataset.id; const nama = f.elements.nama.value.replace(/\s+/g, ' ').trim(); const jk = (f.querySelector('input[name=jk]:checked') || {}).value; const bidang = f.elements.bidang.value.trim();
     if (nama.length < 2) return salah(f, 'Isi nama lengkap.');
     sibuk(btn, true, 'Menyimpan…');
+    const waBaru = f.elements.wa ? f.elements.wa.value.replace(/\D/g, '') : null; const pLama = S.list.find((x) => x.id === id);
+    if (waBaru && !/^(0|62|8)\d{8,13}$/.test(waBaru)) return salah(f, 'Nomor WhatsApp belum benar. Contoh: 081234567890');
     await api.ubahPeserta(id, nama, jk, bidang);
+    if (f.elements.wa && pLama && (pLama.no_wa || '') !== (waBaru ? (waBaru.startsWith('0') ? '62' + waBaru.slice(1) : waBaru.startsWith('8') ? '62' + waBaru : waBaru) : '')) await api.ubahWa(id, waBaru);
     S.list = await api.daftarPeserta(S.cari); tutupModal(); $('#tab').innerHTML = tPeserta(); toast('Data ' + namaDepan(nama) + ' diperbarui.');
   },
   async unggah(f, btn) {
@@ -2010,10 +2063,12 @@ function sorotTarget() {
    ===================================================================== */
 function langkahAgen() {
   const d = S.data, it = S.inter || {}, L = [];
+  const nb = belumBaca(); if (nb) L.push({ ic: '📢', t: nb + ' pemberitahuan baru', go: 'info' });
   if (d.pin_bawaan) L.push({ ic: '🔒', t: 'Ganti PIN bawaan', go: 'profil#gantiPin' });
   if (it.polling && it.polling.buka !== false && !it.polling.pilihan_saya) L.push({ ic: '🗳️', t: 'Vote jadwal SSO', go: 'fab:vote' });
   if (it.kegiatan && !it.kegiatan.bintang_saya) L.push({ ic: '⭐', t: 'Nilai SSO terakhir', go: 'fab:nilai' });
   if (!d.tanggal_lahir) L.push({ ic: '🎂', t: 'Lengkapi tanggal lahir', go: 'profil#formTgl' });
+  if (!d.no_wa) L.push({ ic: '💬', t: 'Isi nomor WA untuk pengingat', go: 'profil#formWa' });
   if (!d.email) L.push({ ic: '📧', t: 'Hasil otomatis ke email', go: 'profil#formEmail' });
   if (!d.kuesioner) L.push({ ic: '📝', t: 'Isi kuesioner 1 menit', go: 'kuesioner' });
   if (!d.foto) L.push({ ic: '📷', t: 'Pasang foto profil', go: 'profil' });
@@ -2149,6 +2204,10 @@ function jawabLokal(teks) {
   if (/email|pdf|surel/.test(q)) return R('Hasil cek bisa dikirim otomatis ke email dalam bentuk PDF (ringkasan, interpretasi singkat, dan edukasi).\n- Buka **Profil** › **Email untuk hasil**, isi email, centang persetujuan, lalu simpan.\n- Setiap petugas mencatat hasil baru, PDF langsung terkirim.\n- Kamu juga bisa mengunduh PDF dari Beranda.', [{ label: 'Atur email', go: 'profil#formEmail' }]);
   if (/tanggal lahir|ulang tahun|umur|usia/.test(q)) return R('Tanggal lahir dipakai agar interpretasi IMT, tensi, dan zona latihan sesuai usiamu. Isi di menu **Profil** › **Tanggal lahir**.', [{ label: 'Isi tanggal lahir', go: 'profil#formTgl' }]);
   if (/foto profil|ganti foto|avatar/.test(q)) return R('Ganti foto profil di menu **Profil**: ketuk foto bulat di atas, pilih gambar, otomatis dipotong rapi.', [{ label: 'Buka Profil', go: 'profil' }]);
+  if (/pengumuman|pemberitahuan|lokasi|dimana|di mana|bawa apa|perlu dibawa|titik kumpul|berangkat|hiking|kemana|ke mana/.test(q) && (S.info || []).length) {
+    const x = (S.info || []).find((y) => y.tanggal && selisihHari(y.tanggal) >= 0) || S.info[0];
+    return R(`📢 **${x.judul}**` + (x.tanggal ? `\n- Tanggal: ${fmtTgl(x.tanggal, { weekday: 'long', day: 'numeric', month: 'long' })}${x.jam_mulai ? ', ' + jamTeks(x) : ''}` : '') + (x.lokasi ? `\n- Lokasi: ${x.lokasi}` : '') + (x.bawa && x.bawa.length ? `\n- Bawa: ${x.bawa.join(', ')}` : '') + (x.peringatan ? `\n⚠️ ${x.peringatan}` : '') + '\nDetail, foto tempat, dan link Maps ada di menu **Pemberitahuan**.', [{ label: 'Buka Pemberitahuan', go: 'info' }]);
+  }
   if (/vote|jadwal|kapan sso|sso berikut|minggu ke/.test(q)) {
     const P = S.inter && S.inter.polling;
     return R(P ? `Vote jadwal SSO ${namaBulan(P.bulan)} sedang dibuka${P.pilihan_saya ? ` dan kamu sudah memilih minggu ke-${P.pilihan_saya}. Kamu masih bisa mengubahnya` : '. Pilih minggu yang paling pas untukmu'}. Jadwal resmi akan diumumkan setelah vote ditutup dan bisa dilihat di menu **Kehadiran**.` : 'Jadwal SSO berikutnya bisa dilihat di menu **Kehadiran** (bagian "Kegiatan berikutnya"). Saat vote jadwal dibuka, tombol oranye "Vote jadwal" muncul di Beranda.', P ? [{ label: 'Vote sekarang', go: 'fab:vote' }, { label: 'Lihat Kehadiran', go: 'kehadiran' }] : [{ label: 'Lihat Kehadiran', go: 'kehadiran' }]);
@@ -2214,6 +2273,392 @@ document.addEventListener('change', (e) => {
   try { localStorage.setItem('sso_ai_hasil', S.aiHasil ? '1' : '0'); } catch (er) { /* abaikan */ }
   toast(S.aiHasil ? 'Asisten boleh membaca ringkasan hasilmu.' : 'Asisten tidak akan membaca hasilmu.');
 });
+
+/* =====================================================================
+   PEMBERITAHUAN (pengumuman kegiatan) — peserta
+   ===================================================================== */
+S.info = null; S.infoPopupSudah = new Set(); S.infoBuka = null;
+S.infoAdm = []; S.infoEdit = null; S.infoFoto = []; S.wa = null;
+const LINK_INFO = () => location.origin + location.pathname + '#info';
+const JENIS_INFO = { kegiatan: ['📅', 'Kegiatan', 't-ok'], info: ['📢', 'Info', 't-izin'], peringatan: ['⚠️', 'Peringatan', 't-bad'] };
+const jamTeks = (x) => x.jam_mulai ? x.jam_mulai.slice(0, 5).replace(':', '.') + (x.jam_selesai ? '–' + x.jam_selesai.slice(0, 5).replace(':', '.') : '') + ' WIB' : '';
+const selisihHari = (t) => Math.round((keTanggal(t) - keTanggal(isoLokal())) / 86400000);
+function hitungMundur(x) {
+  if (!x.tanggal) return null; const n = selisihHari(x.tanggal);
+  if (n < 0) return ['Sudah lewat', 't-muted']; if (n === 0) return ['Hari ini!', 't-bad']; if (n === 1) return ['Besok', 't-warn']; return ['H-' + n, n <= 3 ? 't-warn' : 't-ok'];
+}
+const mapsDari = (x) => x.maps_url || (x.lokasi ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(x.lokasi) : '');
+const fotoUrl = (p) => api.fotoInfo(p);
+function waHtml(t) { return esc(t).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/(^|\s)_([^_\n]+)_/g, '$1<i>$2</i>').replace(/~([^~\n]+)~/g, '<s>$1</s>').replace(/\n/g, '<br>'); }
+const bawaKunci = (id) => 'sso_bawa_' + id;
+function bawaSiap(id) { try { return JSON.parse(localStorage.getItem(bawaKunci(id)) || '[]'); } catch (e) { return []; } }
+function kartuInfoRingkas(x, i) {
+  const j = JENIS_INFO[x.jenis] || JENIS_INFO.info, hm = hitungMundur(x);
+  return `<button class="infocard lift up ${x.dibaca ? '' : 'baru'}" data-act="info-buka" data-id="${esc(x.id)}" style="animation-delay:${60 + i * 60}ms">
+    ${x.foto && x.foto.length ? `<img src="${esc(fotoUrl(x.foto[0]))}" alt="" loading="lazy">` : `<span class="infoic" aria-hidden="true">${j[0]}</span>`}
+    <span class="infotx"><span class="row wrapx" style="gap:6px">${!x.dibaca ? '<span class="pill t-bad">Baru</span>' : ''}<span class="pill ${j[2]}">${esc(j[1])}</span>${hm ? `<span class="pill ${hm[1]}">${esc(hm[0])}</span>` : ''}</span>
+      <b>${esc(x.judul)}</b>
+      <span class="tiny muted">${x.tanggal ? esc(fmtTgl(x.tanggal, { weekday: 'long', day: 'numeric', month: 'long' })) + (x.jam_mulai ? ' · ' + esc(jamTeks(x)) : '') : esc((x.isi || '').slice(0, 80))}${x.lokasi ? ' · 📍 ' + esc(x.lokasi) : ''}</span></span>${I.right}</button>`;
+}
+function vInfo() {
+  const g = S.info || [], datang = g.filter((x) => x.tanggal && selisihHari(x.tanggal) >= 0), umum = g.filter((x) => !x.tanggal), lewat = g.filter((x) => x.tanggal && selisihHari(x.tanggal) < 0);
+  const blok = (judul, arr, off) => arr.length ? `<h2 class="up" style="animation-delay:${off}ms">${judul}</h2><div class="stack">${arr.map((x, i) => kartuInfoRingkas(x, i)).join('')}</div>` : '';
+  return `<div class="wrap">
+  <div class="up"><a class="small" href="#beranda">← Beranda</a><h1>Pemberitahuan</h1><p class="small muted">Rencana kegiatan, lokasi, barang bawaan, dan info penting dari panitia SSO.</p></div>
+  ${g.length ? blok('Akan datang', datang, 40) + blok('Info', umum, 80) + blok('Sudah lewat', lewat, 120) : '<div class="card up"><p class="muted">Belum ada pemberitahuan. Kalau panitia membuat pengumuman, kamu akan melihatnya di sini.</p></div>'}
+  </div>${navPeserta('beranda')}`;
+}
+function detailInfo(x, pratinjau) {
+  const j = JENIS_INFO[x.jenis] || JENIS_INFO.info, hm = hitungMundur(x), mp = mapsDari(x), siap = bawaSiap(x.id);
+  const telp = (x.kontak || '').match(/(\+?62|0)8[0-9 \-]{7,14}/);
+  return `${x.foto && x.foto.length ? `<div class="infofoto">${x.foto.map((p, i) => `<img src="${esc(fotoUrl(p))}" alt="Foto lokasi ${i + 1}" ${i ? 'loading="lazy"' : ''}>`).join('')}</div>${x.foto.length > 1 ? `<p class="tiny muted" style="text-align:center;margin-top:-4px">Geser untuk melihat ${x.foto.length} foto →</p>` : ''}` : ''}
+    <div class="row wrapx" style="gap:6px"><span class="pill ${j[2]}">${j[0]} ${esc(j[1])}</span>${hm ? `<span class="pill ${hm[1]}">${esc(hm[0])}</span>` : ''}</div>
+    <h2 style="font-size:22px;line-height:1.25">${esc(x.judul)}</h2>
+    ${x.tanggal || x.lokasi ? `<div class="infodetail">
+      ${x.tanggal ? `<div><span aria-hidden="true">📅</span><div><b>${esc(fmtTgl(x.tanggal, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</b>${x.jam_mulai ? `<div class="small muted">⏰ ${esc(jamTeks(x))}</div>` : ''}</div></div>` : ''}
+      ${x.lokasi ? `<div><span aria-hidden="true">📍</span><div><b>${esc(x.lokasi)}</b></div></div>` : ''}
+      <div class="row wrapx" style="gap:8px">${mp ? `<a class="btn sm" href="${esc(mp)}" target="_blank" rel="noopener">🗺️ Buka Google Maps</a>` : ''}${x.tanggal && !pratinjau ? `<button class="btn sm ghost" data-act="info-ics" data-id="${esc(x.id)}">🔔 Simpan ke kalender</button>` : ''}</div>
+    </div>` : ''}
+    ${x.peringatan ? `<div class="infowarn"><b>⚠️ Perhatian</b><div>${waHtml(x.peringatan)}</div></div>` : ''}
+    ${x.bawa && x.bawa.length ? `<div class="infobawa"><div class="row between"><b>🎒 Yang perlu dibawa</b><span class="tiny muted" id="bawaN">${siap.filter((s) => x.bawa.includes(s)).length}/${x.bawa.length} siap</span></div>
+      ${x.bawa.map((b) => `<label class="bawa"><input type="checkbox" data-input="bawa" data-id="${esc(x.id)}" value="${esc(b)}" ${siap.includes(b) ? 'checked' : ''} ${pratinjau ? 'disabled' : ''}><span>${esc(b)}</span></label>`).join('')}</div>` : ''}
+    ${x.isi ? `<div class="infoisi">${fmtAI(x.isi)}</div>` : ''}
+    ${x.kontak ? `<div class="small"><b>Narahubung:</b> ${esc(x.kontak)}${telp ? ` · <a href="https://wa.me/${esc(telp[0].replace(/[^0-9]/g, '').replace(/^0/, '62'))}" target="_blank" rel="noopener">Chat WA</a>` : ''}</div>` : ''}`;
+}
+function bukaInfo(id, opsi = {}) {
+  const x = opsi.data || (S.info || []).find((y) => String(y.id) === String(id)); if (!x) return;
+  S.infoBuka = x.id; let el = $('#infoSheet');
+  if (!el) { el = document.createElement('div'); el.id = 'infoSheet'; el.className = 'aiwrap'; document.body.appendChild(el); }
+  const sisa = (S.info || []).filter((y) => !y.dibaca && y.tampil_popup && y.id !== x.id && !S.infoPopupSudah.has(y.id));
+  el.innerHTML = `<div class="aisheet infosheet" role="dialog" aria-modal="true" aria-label="${esc(x.judul)}">
+    <header class="aihead"><span class="agava">${I.bel}</span><div style="flex:1"><b>${opsi.pratinjau ? 'Pratinjau pemberitahuan' : opsi.popup ? 'Pemberitahuan baru' : 'Pemberitahuan'}</b><div class="tiny aistat">Panitia SSO · PMKP UNDIP</div></div><button class="iconbtn" data-act="info-tutup" aria-label="Tutup">${I.x}</button></header>
+    <div class="aimsgs infobody">${detailInfo(x, opsi.pratinjau)}</div>
+    <div class="infofoot">${opsi.pratinjau ? '<button class="btn block" data-act="info-tutup">Tutup pratinjau</button>' : `<button class="btn" data-act="info-oke">${sisa.length && opsi.popup ? 'Mengerti, lanjut (' + sisa.length + ' lagi) →' : 'Mengerti 👍'}</button>${rute() !== 'info' ? '<a class="btn ghost" href="#info" data-act="info-semua">Lihat semua</a>' : ''}<button class="iconbtn" data-act="info-bagikan" aria-label="Bagikan">${I.share}</button>`}</div>
+  </div>`;
+  el.dataset.pratinjau = opsi.pratinjau ? '1' : ''; el.dataset.popup = opsi.popup ? '1' : '';
+  document.body.style.overflow = 'hidden'; $$('.slvid', app).forEach((v) => v.pause());
+}
+async function tandaiBaca(id) {
+  const x = (S.info || []).find((y) => y.id === id); if (!x || x.dibaca) return; x.dibaca = true;
+  try { await api.pesertaBacaPengumuman(S.token, id); } catch (e) { /* coba lagi lain kali */ }
+  gambarBel();
+}
+function tutupInfo(lanjut) {
+  const el = $('#infoSheet'); const id = S.infoBuka; const pr = el && el.dataset.pratinjau === '1', pop = el && el.dataset.popup === '1';
+  S.infoBuka = null; if (el) el.remove(); document.body.style.overflow = '';
+  if (!pr && id) { S.infoPopupSudah.add(id); tandaiBaca(id); if (rute() === 'info') { const c = $(`.infocard[data-id="${id}"]`, app); if (c) { c.classList.remove('baru'); const b = c.querySelector('.pill.t-bad'); if (b && b.textContent === 'Baru') b.remove(); } } }
+  if (lanjut && pop) { if (cekPopupInfo()) return; }
+  if (!pr) putarSlide();
+}
+function cekPopupInfo() {
+  if (!S.token || rute() !== 'beranda' || $('#infoSheet') || $('#ai') || S.lb || !$('#modal').hidden) return false;
+  const x = (S.info || []).find((y) => !y.dibaca && y.tampil_popup && !S.infoPopupSudah.has(y.id)); if (!x) return false;
+  bukaInfo(x.id, { popup: true }); return true;
+}
+const belumBaca = () => (S.info || []).filter((x) => !x.dibaca).length;
+function tombolBel() { const n = belumBaca(); return `<a class="belbtn ${n ? 'ada' : ''}" href="#info" aria-label="Pemberitahuan${n ? ', ' + n + ' baru' : ''}">${I.bel}${n ? `<i class="badge">${n > 9 ? '9+' : n}</i>` : ''}</a>`; }
+function gambarBel() { const b = $('.belbtn', app); if (b) b.outerHTML = tombolBel(); }
+function buatIcs(x) {
+  const [y, m, d] = x.tanggal.split('-').map(Number);
+  const pad = (n) => String(n).padStart(2, '0'), utc = (dt) => dt.getUTCFullYear() + pad(dt.getUTCMonth() + 1) + pad(dt.getUTCDate()) + 'T' + pad(dt.getUTCHours()) + pad(dt.getUTCMinutes()) + '00Z';
+  const bersih = (t) => String(t || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+  let mulai, selesai;
+  if (x.jam_mulai) { const [h, mi] = x.jam_mulai.split(':').map(Number); const a = new Date(Date.UTC(y, m - 1, d, h - 7, mi)); mulai = 'DTSTART:' + utc(a);
+    let b; if (x.jam_selesai) { const [h2, m2] = x.jam_selesai.split(':').map(Number); b = new Date(Date.UTC(y, m - 1, d, h2 - 7, m2)); if (b <= a) b = new Date(a.getTime() + 2 * 3600e3); } else b = new Date(a.getTime() + 2 * 3600e3); selesai = 'DTEND:' + utc(b); }
+  else { const b = new Date(Date.UTC(y, m - 1, d + 1)); mulai = 'DTSTART;VALUE=DATE:' + x.tanggal.replace(/-/g, ''); selesai = 'DTEND;VALUE=DATE:' + b.toISOString().slice(0, 10).replace(/-/g, ''); }
+  const desk = [x.peringatan ? 'PERHATIAN: ' + x.peringatan : '', x.bawa && x.bawa.length ? 'Bawa: ' + x.bawa.join(', ') : '', x.isi || '', 'Detail: ' + LINK_INFO()].filter(Boolean).join('\n\n');
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SSO Health360//PMKP UNDIP//ID', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT', 'UID:sso-info-' + x.id + '@sso-health360', 'DTSTAMP:' + utc(new Date()), mulai, selesai,
+    'SUMMARY:' + bersih(x.judul), x.lokasi ? 'LOCATION:' + bersih(x.lokasi) : '', 'DESCRIPTION:' + bersih(desk), mapsDari(x) ? 'URL:' + mapsDari(x) : '',
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + bersih(x.judul), 'TRIGGER:-P1D', 'END:VALARM', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + bersih(x.judul), 'TRIGGER:-PT2H', 'END:VALARM',
+    'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
+}
+function teksBagikan(x) {
+  return [x.judul, x.tanggal ? '📅 ' + fmtTgl(x.tanggal, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + (x.jam_mulai ? ', ' + jamTeks(x) : '') : '', x.lokasi ? '📍 ' + x.lokasi : '', mapsDari(x) ? '🗺️ ' + mapsDari(x) : '', 'Detail: ' + LINK_INFO()].filter(Boolean).join('\n');
+}
+document.addEventListener('click', (e) => {
+  const sh = $('#infoSheet'); if (!sh || !sh.contains(e.target)) return;
+  if (e.target === sh) { tutupInfo(); return; }
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  if (el.dataset.act === 'info-semua') { tutupInfo(); return; }
+  e.preventDefault(); const f = AKSI[el.dataset.act]; if (f) f(el);
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#infoSheet')) { e.stopPropagation(); tutupInfo(); } }, true);
+document.addEventListener('change', (e) => {
+  if (e.target.dataset.input !== 'bawa') return;
+  const id = e.target.dataset.id, box = e.target.closest('.infobawa');
+  const v = $$('input[data-input=bawa]:checked', box).map((x) => x.value);
+  try { localStorage.setItem(bawaKunci(id), JSON.stringify(v)); } catch (er) { /* abaikan */ }
+  const n = $('#bawaN'); const tot = $$('input[data-input=bawa]', box).length; if (n) n.textContent = v.length + '/' + tot + ' siap';
+  if (v.length === tot) { toast('Semua barang siap. Sampai jumpa di lokasi! 🎒'); konfeti(e.target, true); }
+});
+
+/* =====================================================================
+   PENGUMUMAN & WHATSAPP — petugas
+   ===================================================================== */
+function tInfo() {
+  const g = S.infoAdm || [], ro = S.admin.peran === 'pengurus', adaWa = S.list.filter((p) => p.no_wa).length;
+  return `<div class="row between wrapx"><div><h1>Pengumuman &amp; WhatsApp</h1><p class="small muted">Pengumuman muncul otomatis sebagai pop-up setelah peserta login, lalu tetap tersimpan di menu Pemberitahuan (ikon lonceng).</p></div>
+    ${ro ? '' : `<div class="row wrapx" style="gap:8px"><button class="btn" data-act="info-baru">${S.infoEdit === 'baru' ? 'Tutup formulir' : '+ Buat pengumuman'}</button><button class="btn ghost" data-act="wa-buka">💬 Pesan WA</button><button class="btn ghost" data-act="wa-nomor">📱 Nomor WA (${adaWa}/${S.list.length})</button></div>`}</div>
+  ${S.infoEdit ? formInfo() : ''}
+  ${g.length ? `<div class="stack">${g.map((x) => { const j = JENIS_INFO[x.jenis] || JENIS_INFO.info, hm = hitungMundur(x);
+    return `<div class="card infoadm ${x.aktif ? '' : 'mati'}"><div class="row" style="align-items:flex-start;gap:12px">
+      ${x.foto && x.foto.length ? `<img src="${esc(fotoUrl(x.foto[0]))}" alt="" class="infothumb" loading="lazy">` : `<span class="infoic" aria-hidden="true">${j[0]}</span>`}
+      <div style="flex:1;min-width:0"><div class="row wrapx" style="gap:6px"><span class="pill ${j[2]}">${esc(j[1])}</span>${hm ? `<span class="pill ${hm[1]}">${esc(hm[0])}</span>` : ''}${x.aktif ? '' : '<span class="pill t-muted">Nonaktif</span>'}${x.tampil_popup ? '<span class="pill t-izin">Pop-up</span>' : ''}</div>
+        <h2 style="margin-top:4px">${esc(x.judul)}</h2><p class="small muted">${x.tanggal ? esc(fmtTgl(x.tanggal, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) + (x.jam_mulai ? ' · ' + esc(jamTeks(x)) : '') : 'Tanpa tanggal'}${x.lokasi ? ' · 📍 ' + esc(x.lokasi) : ''}</p>
+        <p class="small"><b>Dibaca ${esc(x.dibaca)}</b> dari ${esc(S.list.length)} peserta</p></div></div>
+      ${ro ? '' : `<div class="row wrapx" style="gap:8px"><button class="btn sm" data-act="wa-buka" data-id="${esc(x.id)}">💬 Ingatkan via WA</button><button class="btn sm ghost" data-act="info-ubah" data-id="${esc(x.id)}">Ubah</button><button class="btn sm ghost" data-act="info-pratinjau" data-id="${esc(x.id)}">Pratinjau</button><button class="btn sm ghost" data-act="info-aktif" data-id="${esc(x.id)}">${x.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button><button class="btn sm danger" data-act="info-hapus" data-id="${esc(x.id)}">Hapus</button></div>`}
+    </div>`; }).join('')}</div>` : (S.infoEdit ? '' : '<div class="card"><p class="muted">Belum ada pengumuman. Tekan “+ Buat pengumuman” untuk memberi tahu rencana SSO berikutnya.</p></div>')}`;
+}
+function formInfo() {
+  const x = S.infoEdit === 'baru' ? { jenis: 'kegiatan', tampil_popup: true, aktif: true, bawa: [] } : (S.infoAdm.find((y) => y.id === S.infoEdit) || {});
+  return `<form class="card up" data-form="info" novalidate style="max-width:820px">
+    <h2>${S.infoEdit === 'baru' ? 'Pengumuman baru' : 'Ubah pengumuman'}</h2>
+    ${S.infoEdit === 'baru' && S.keg && S.keg.length ? `<div><label class="lbl" for="ik">Ambil dari jadwal kegiatan (opsional)</label><select id="ik" data-input="info-keg"><option value="">— pilih kegiatan —</option>${S.keg.map((k) => `<option value="${esc(k.id)}">${esc(k.nama)} · ${esc(fmtTgl(k.tanggal))}</option>`).join('')}</select></div>` : ''}
+    <div class="grid2"><div><label class="lbl" for="ij">Judul</label><input id="ij" name="judul" maxlength="120" required value="${esc(x.judul || '')}" placeholder="mis. SSO Desember: Hiking Curug Lawe"></div>
+      <div><label class="lbl" for="ijn">Jenis</label><select id="ijn" name="jenis">${Object.entries(JENIS_INFO).map(([k, v]) => `<option value="${k}" ${x.jenis === k ? 'selected' : ''}>${v[0]} ${v[1]}</option>`).join('')}</select></div></div>
+    <div class="grid3"><div><label class="lbl" for="it">Tanggal</label><input id="it" name="tanggal" type="date" value="${esc(x.tanggal || '')}"></div>
+      <div><label class="lbl" for="im">Jam mulai</label><input id="im" name="jam_mulai" type="time" value="${esc((x.jam_mulai || '').slice(0, 5))}"></div>
+      <div><label class="lbl" for="is">Jam selesai</label><input id="is" name="jam_selesai" type="time" value="${esc((x.jam_selesai || '').slice(0, 5))}"></div></div>
+    <div class="grid2"><div><label class="lbl" for="il">Lokasi / titik kumpul</label><input id="il" name="lokasi" maxlength="200" value="${esc(x.lokasi || '')}" placeholder="mis. Basecamp Curug Lawe, Gunungpati"></div>
+      <div><label class="lbl" for="imp">Link Google Maps</label><input id="imp" name="maps_url" inputmode="url" maxlength="600" value="${esc(x.maps_url || '')}" placeholder="tempel link dari Google Maps › Bagikan"></div></div>
+    <div><label class="lbl" for="ib">Yang perlu dibawa (satu baris satu barang)</label><textarea id="ib" name="bawa" rows="4" placeholder="Air minum 1,5 L&#10;Sepatu yang tidak licin&#10;Jas hujan&#10;Obat pribadi">${esc((x.bawa || []).join('\n'))}</textarea></div>
+    <div><label class="lbl" for="ipr">Peringatan (tampil menonjol)</label><textarea id="ipr" name="peringatan" rows="2" maxlength="1000" placeholder="mis. Jangan ikut trekking bila demam atau tensi ≥140/90. Jalur licin saat hujan.">${esc(x.peringatan || '')}</textarea></div>
+    <div><label class="lbl" for="ii">Informasi lain</label><textarea id="ii" name="isi" rows="4" maxlength="4000" placeholder="Rundown, biaya, transportasi, dress code, dll. Baris diawali “- ” jadi daftar.">${esc(x.isi || '')}</textarea></div>
+    <div><label class="lbl" for="ikt">Narahubung</label><input id="ikt" name="kontak" maxlength="160" value="${esc(x.kontak || '')}" placeholder="mis. Wira (Mikat) 0812xxxxxxx"></div>
+    <div><span class="lbl">Foto tempat (maks 8, otomatis dikecilkan)</span><div class="fotogrid" id="infoFoto">${gambarFotoInfo()}</div></div>
+    <div class="row wrapx" style="gap:14px"><label class="row small"><input type="checkbox" name="tampil_popup" ${x.tampil_popup !== false ? 'checked' : ''}> Tampilkan sebagai pop-up setelah login</label>
+      <label class="row small"><input type="checkbox" name="aktif" ${x.aktif !== false ? 'checked' : ''}> Aktif (terlihat peserta)</label>
+      ${S.infoEdit !== 'baru' ? '<label class="row small"><input type="checkbox" name="umumkan_ulang"> Umumkan ulang (muncul lagi sebagai baru)</label>' : ''}</div>
+    <div id="err" class="err" role="alert" hidden></div>
+    <div class="row wrapx" style="gap:8px"><button class="btn" type="submit">${S.infoEdit === 'baru' ? 'Terbitkan pengumuman' : 'Simpan perubahan'}</button><button type="button" class="btn ghost" data-act="info-pratinjau-form">Pratinjau</button><button type="button" class="btn ghost" data-act="info-batal">Batal</button></div>
+  </form>`;
+}
+function gambarFotoInfo() {
+  return S.infoFoto.map((f, i) => `<div class="fg"><img src="${esc(f.url)}" alt=""><button type="button" class="iconbtn mini" data-act="info-foto-hapus" data-id="${i}" aria-label="Hapus foto">${I.x}</button></div>`).join('')
+    + (S.infoFoto.length < 8 ? `<label class="fg tambah" for="ifoto">+<span class="tiny">Foto</span><input id="ifoto" type="file" accept="image/*,.heic,.heif" multiple class="sr" data-input="info-foto"></label>` : '');
+}
+async function kecilkanFoto(file, maks = 1600) {
+  let src = file;
+  if (adalahHeic(mimeFile(file))) src = await heicKeJpg(file);
+  const bmp = await createImageBitmap(src, { imageOrientation: 'from-image' }).catch(() => null); if (!bmp) throw new Error('Gambar tidak bisa dibaca.');
+  const sk = Math.min(1, maks / Math.max(bmp.width, bmp.height)); const c = document.createElement('canvas'); c.width = Math.round(bmp.width * sk); c.height = Math.round(bmp.height * sk);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); return await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+}
+function dataFormInfo(f) {
+  const v = (n) => (f.elements[n] ? f.elements[n].value.trim() : '');
+  let mp = v('maps_url'); if (mp && !/^https:\/\//i.test(mp)) mp = 'https://' + mp.replace(/^http:\/\//i, '');
+  return { judul: v('judul'), jenis: v('jenis'), tanggal: v('tanggal'), jam_mulai: v('jam_mulai'), jam_selesai: v('jam_selesai'), lokasi: v('lokasi'), maps_url: mp,
+    bawa: v('bawa').split(/\r?\n/).map((s) => s.replace(/^[-•*\s]+/, '').trim()).filter(Boolean), isi: v('isi'), peringatan: v('peringatan'), kontak: v('kontak'),
+    tampil_popup: !!(f.elements.tampil_popup && f.elements.tampil_popup.checked), aktif: !!(f.elements.aktif && f.elements.aktif.checked), umumkan_ulang: !!(f.elements.umumkan_ulang && f.elements.umumkan_ulang.checked) };
+}
+
+/* ---------- WhatsApp: AI agent → pesan → WA ---------- */
+function templatWa(x) {
+  if (!x) return 'Shalom {nama}! 👋\n\n…tulis pesanmu di sini…\n\nTuhan memberkati 🙏\n— Panitia SSO PMKP UNDIP';
+  const mp = mapsDari(x), hm = x.tanggal ? selisihHari(x.tanggal) : null;
+  const kapan = hm === 0 ? '*hari ini*' : hm === 1 ? '*besok*' : hm > 1 ? hm + ' hari lagi' : '';
+  return [`Shalom {nama}! 👋`, '', `Mengingatkan ${x.jenis === 'peringatan' ? '⚠️ ' : ''}*${x.judul}*${kapan ? ' ' + kapan : ''} ya!`,
+    x.tanggal ? `📅 ${fmtTgl(x.tanggal, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}` : '', x.jam_mulai ? `⏰ ${jamTeks(x)}` : '',
+    x.lokasi ? `📍 ${x.lokasi}` : '', mp ? '🗺️ {maps}' : '',
+    x.bawa && x.bawa.length ? '\n🎒 *Yang perlu dibawa:*\n' + x.bawa.map((b) => '• ' + b).join('\n') : '',
+    x.peringatan ? `\n⚠️ *Penting:* ${x.peringatan}` : '', '', 'Detail & foto lokasi: {link}', 'Sampai jumpa, jangan lupa ajak teman! 🙌', '— Panitia SSO PMKP UNDIP'].filter((s, i, a) => s !== '' || (a[i - 1] !== '' && i > 0)).join('\n').replace(/\n{3,}/g, '\n\n');
+}
+function isiUmum(t, x) {
+  return String(t || '').replace(/\{judul\}/g, x ? x.judul : '').replace(/\{tanggal\}/g, x && x.tanggal ? fmtTgl(x.tanggal, { weekday: 'long', day: 'numeric', month: 'long' }) : '')
+    .replace(/\{jam\}/g, x ? jamTeks(x) : '').replace(/\{lokasi\}/g, x ? x.lokasi || '' : '').replace(/\{maps\}/g, x ? mapsDari(x) : '').replace(/\{link\}/g, LINK_INFO());
+}
+const isiPribadi = (t, p) => t.replace(/\{nama\}/g, namaDepan(p.nama_lengkap)).replace(/\{kode\}/g, p.kode || '').replace(/\{bidang\}/g, p.bidang || '');
+const linkWa = (p, t) => 'https://wa.me/' + p.no_wa + '?text=' + encodeURIComponent(t);
+function penerimaWa() {
+  const w = S.wa, x = w.info; let L = S.list.slice();
+  if (w.filter === 'belum' && x) { const sudah = new Set(x.dibaca_oleh || []); L = L.filter((p) => !sudah.has(p.id)); }
+  else if (w.filter.startsWith('bidang:')) { const b = w.filter.slice(7); L = L.filter((p) => (p.bidang || '') === b); }
+  else if (w.filter === 'manual') L = L.filter((p) => w.pilih.has(p.id));
+  return L;
+}
+function htmlPenerima() {
+  const w = S.wa, L = penerimaWa(), ada = L.filter((p) => p.no_wa), q = (w.cari || '').toLowerCase();
+  const daftar = (w.filter === 'manual' ? S.list : L).filter((p) => !q || p.nama_lengkap.toLowerCase().includes(q) || (p.bidang || '').toLowerCase().includes(q));
+  return `<div class="small"><b>${ada.length} penerima</b> siap dikirimi${L.length - ada.length ? ` · <span style="color:var(--warn)">${L.length - ada.length} belum punya nomor WA</span> <button type="button" class="linkbtn" data-act="wa-nomor">isi nomor</button>` : ''}</div>
+    <input type="search" id="waCari" placeholder="Cari nama atau bidang…" value="${esc(w.cari || '')}" style="margin:6px 0">
+    <div class="walist">${daftar.map((p) => `<label class="warow ${p.no_wa ? '' : 'tanpa'}"><input type="checkbox" data-input="wa-pilih" value="${esc(p.id)}" ${!p.no_wa ? 'disabled' : w.filter === 'manual' ? (w.pilih.has(p.id) ? 'checked' : '') : 'checked disabled'}><span>${esc(p.nama_lengkap)}<span class="tiny muted"> · ${esc(p.bidang || '–')}</span></span><span class="tiny muted">${p.no_wa ? '+' + esc(p.no_wa) : 'tanpa nomor'}</span></label>`).join('') || '<p class="small muted">Tidak ada peserta.</p>'}</div>`;
+}
+function pratinjauWa() {
+  const w = S.wa, p = penerimaWa().find((y) => y.no_wa) || S.list[0] || { nama_lengkap: 'Teman', kode: 'SSO-XXXXX', bidang: '' };
+  return `<div class="tiny muted">Pratinjau untuk ${esc(namaDepan(p.nama_lengkap))}:</div><div class="wabubble">${waHtml(isiPribadi(isiUmum(w.pesan, w.info), p))}</div>`;
+}
+function htmlWa() {
+  const w = S.wa, x = w.info, bidang = Array.from(new Set(S.list.map((p) => p.bidang).filter(Boolean))).sort();
+  const opsi = [['semua', 'Semua anggota']].concat(x ? [['belum', 'Belum membaca pengumuman']] : [], bidang.map((b) => ['bidang:' + b, 'Bidang ' + b]), [['manual', 'Pilih manual']]);
+  return `<div class="row between"><div><h2>💬 Kirim pesan WhatsApp</h2><p class="small muted">${x ? 'Pengingat untuk: <b>' + esc(x.judul) + '</b>' : 'Pesan bebas ke anggota'}</p></div><button class="iconbtn" data-act="tutup" aria-label="Tutup">✕</button></div>
+    <div><label class="lbl" for="waF">Penerima</label><select id="waF" data-input="wa-filter">${opsi.map(([k, t]) => `<option value="${esc(k)}" ${w.filter === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+    <div id="waPen">${htmlPenerima()}</div>
+    <div class="waai"><label class="lbl" for="waIns">✨ Asisten AI menulis pesan</label><div class="row" style="gap:8px"><input id="waIns" maxlength="300" placeholder="mis. nada santai, tekankan bawa jas hujan, ajak teman" style="flex:1"><button type="button" class="btn sm" data-act="wa-ai">Tulis</button></div></div>
+    <div><label class="lbl" for="waP">Isi pesan</label><textarea id="waP" rows="9" maxlength="3000">${esc(w.pesan)}</textarea>
+      <div class="row wrapx" style="gap:6px;margin-top:6px">${['{nama}', '{judul}', '{tanggal}', '{jam}', '{lokasi}', '{maps}', '{link}'].map((k) => `<button type="button" class="chip mini" data-act="wa-sisip" data-id="${k}">${k}</button>`).join('')}</div></div>
+    <div id="waPv">${pratinjauWa()}</div>
+    <div class="wastat" id="waStat">${w.gateway === null ? 'Memeriksa WA otomatis…' : w.gateway && w.gateway.tersambung ? `🟢 WA otomatis tersambung (+${esc(w.gateway.nomor || '')})${w.gateway.kuota != null ? ' · kuota ' + esc(w.gateway.kuota) : ''}` : w.gateway && w.gateway.status === 'ok' ? '🔴 Perangkat WA di Fonnte terputus. Buka fonnte.com lalu scan ulang QR.' : '⚪ WA otomatis belum diaktifkan. Gunakan “Kirim satu-satu” (gratis), atau aktifkan Fonnte (lihat README).'}</div>
+    <div class="row wrapx" style="gap:8px"><button class="btn" data-act="wa-manual">📲 Kirim satu-satu (${penerimaWa().filter((p) => p.no_wa).length})</button><button class="btn ghost" data-act="wa-otomatis" ${w.gateway && w.gateway.tersambung ? '' : 'disabled'}>🤖 Kirim otomatis semua</button></div>
+    <p class="tiny muted">Satu-satu: WhatsApp-mu terbuka dengan pesan siap kirim, tinggal tekan Kirim lalu kembali ke sini untuk orang berikutnya. Otomatis: dikirim dari nomormu lewat Fonnte dengan jeda acak 8–20 detik per orang.</p>`;
+}
+function htmlAntreWa() {
+  const w = S.wa, a = w.antre, n = a.list.length;
+  if (a.i >= n) return `<div style="text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center"><div style="font-size:48px">🎉</div><h2>Selesai!</h2><p class="small muted">${a.dibuka} dari ${n} pesan dibuka di WhatsApp${a.lewat ? ', ' + a.lewat + ' dilewati' : ''}.</p><button class="btn" data-act="tutup">Tutup</button></div>`;
+  const p = a.list[a.i], t = isiPribadi(isiUmum(w.pesan, w.info), p);
+  return `<div class="row between"><h2>📲 Kirim satu-satu · ${a.i + 1}/${n}</h2><button class="iconbtn" data-act="wa-kembali-edit" aria-label="Kembali ke pesan">✕</button></div>
+    <div class="prog"><i style="width:${Math.round((a.i / n) * 100)}%"></i></div>
+    <div class="row" style="gap:10px"><div class="infoic" aria-hidden="true">👤</div><div><b>${esc(p.nama_lengkap)}</b><div class="tiny muted">+${esc(p.no_wa)} · ${esc(p.bidang || '–')}</div></div></div>
+    <div class="wabubble">${waHtml(t)}</div>
+    <a class="btn block wabuka" href="${esc(linkWa(p, t))}" target="_blank" rel="noopener">Buka WhatsApp → ${esc(namaDepan(p.nama_lengkap))}</a>
+    <div class="row wrapx" style="gap:8px;justify-content:space-between"><button class="btn sm ghost" data-act="wa-mundur" ${a.i ? '' : 'disabled'}>← Sebelumnya</button><button class="btn sm ghost" data-act="wa-lewati">Lewati</button><button class="btn sm ghost" data-act="wa-selesai">Selesai</button></div>
+    <p class="tiny muted">Setelah menekan Kirim di WhatsApp, kembali ke tab ini; orang berikutnya otomatis disiapkan.</p>`;
+}
+function segarPenerima() { const b = $('#waPen'); if (!b) return; const l = $('.walist', b), st = l ? l.scrollTop : 0; b.innerHTML = htmlPenerima(); const l2 = $('.walist', b); if (l2) l2.scrollTop = st; }
+function gambarWa() { const m = $('#modal'); if (!m || m.hidden || !S.wa) return; const d = m.querySelector('[role=dialog]'); if (d) d.innerHTML = S.wa.antre ? htmlAntreWa() : htmlWa(); }
+async function bukaWa(id) {
+  const x = id ? S.infoAdm.find((y) => String(y.id) === String(id)) : null;
+  S.wa = { info: x, filter: x && (x.dibaca || 0) > 0 ? 'belum' : 'semua', pilih: new Set(), cari: '', pesan: templatWa(x), gateway: null, antre: null };
+  modal(htmlWa()); $('#modal').classList.add('lebar');
+  try { const r = await api.kirimWa({ aksi: 'status' }); S.wa.gateway = r || { status: 'belum_aktif' }; } catch (e) { S.wa.gateway = { status: 'error' }; }
+  if (!S.wa.antre) { const m = htmlWa().match(/<div class="wastat" id="waStat">([\s\S]*?)<\/div>/); const st = $('#waStat'); if (st && m) st.innerHTML = m[1]; const b = $('[data-act=wa-otomatis]'); if (b) b.disabled = !(S.wa.gateway && S.wa.gateway.tersambung); }
+}
+function formWaNomor() {
+  const tanpa = S.list.filter((p) => !p.no_wa);
+  modal(`<div class="row between"><h2>📱 Nomor WhatsApp anggota</h2><button class="iconbtn" data-act="tutup" aria-label="Tutup">✕</button></div>
+    <p class="small muted">${S.list.length - tanpa.length} dari ${S.list.length} anggota sudah punya nomor. Tempel daftar dari Excel/Sheets/grup: satu baris <b>Nama lengkap atau Kode ; Nomor WA</b>. Peserta juga bisa mengisi sendiri di menu Profil.</p>
+    <form data-form="wa-massal" novalidate style="display:flex;flex-direction:column;gap:10px"><textarea id="waMas" name="daftar" rows="8" placeholder="Yohana Simanjuntak ; 0812 3456 7890&#10;SSO-7KQ2M ; 6281234567890" style="font-family:ui-monospace,monospace;font-size:14px"></textarea>
+    <div id="waMasPv" class="small muted">Belum ada baris.</div><div id="err" class="err" role="alert" hidden></div><button class="btn" type="submit">Simpan nomor</button></form>
+    ${tanpa.length ? `<details><summary class="small" style="cursor:pointer;font-weight:700">Belum punya nomor (${tanpa.length})</summary><p class="small muted" style="margin-top:6px">${tanpa.map((p) => esc(p.nama_lengkap)).join(', ')}</p></details>` : ''}`);
+  $('#modal').classList.add('lebar');
+}
+function bacaWaMassal(teks) {
+  const hasil = [], salahB = [];
+  String(teks || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean).forEach((b, i) => {
+    const k = b.split(/\t|;|\|/).map((s) => s.trim()); const [kunci, nomor] = k.length >= 2 ? [k[0], k[k.length - 1]] : [b.replace(/[+\d\s-]+$/, '').trim(), (b.match(/[+\d][\d\s-]{8,}$/) || [''])[0]];
+    const kc = (kunci || '').toLowerCase().replace(/\s+/g, ' ');
+    const p = S.list.find((x) => x.kode.toLowerCase() === kc) || S.list.find((x) => x.nama_lengkap.toLowerCase() === kc) || S.list.filter((x) => x.nama_lengkap.toLowerCase().startsWith(kc)).length === 1 && S.list.find((x) => x.nama_lengkap.toLowerCase().startsWith(kc));
+    const d = String(nomor || '').replace(/\D/g, ''), wa = d.startsWith('0') ? '62' + d.slice(1) : d.startsWith('8') ? '62' + d : d;
+    if (!p || !/^62\d{8,13}$/.test(wa)) salahB.push(i + 1); else hasil.push({ id: p.id, wa, nama: p.nama_lengkap });
+  });
+  return { hasil, salahB };
+}
+document.addEventListener('input', (e) => {
+  const t = e.target; if (!t.closest || !t.closest('#modal')) return;
+  if (t.id === 'waP' && S.wa) { S.wa.pesan = t.value; const pv = $('#waPv'); if (pv) pv.innerHTML = pratinjauWa(); }
+  else if (t.id === 'waCari' && S.wa) { S.wa.cari = t.value; const b = $('#waPen'); if (b) { b.innerHTML = htmlPenerima(); const c = $('#waCari'); c.focus(); c.setSelectionRange(c.value.length, c.value.length); } }
+  else if (t.id === 'waMas') { const m = bacaWaMassal(t.value); const pv = $('#waMasPv'); if (pv) pv.innerHTML = m.hasil.length || m.salahB.length ? `<b>${m.hasil.length}</b> nomor cocok${m.salahB.length ? ` · <span style="color:var(--bad)">baris ${esc(m.salahB.slice(0, 10).join(', '))}${m.salahB.length > 10 ? '…' : ''} tidak cocok nama/kode atau nomornya salah</span>` : ''}` : 'Belum ada baris.'; }
+});
+document.addEventListener('change', (e) => {
+  const t = e.target; if (!t.closest || !t.closest('#modal') || !S.wa) return;
+  if (t.dataset.input === 'wa-filter') { S.wa.filter = t.value; if (t.value === 'manual' && !S.wa.pilih.size) S.list.forEach((p) => { if (p.no_wa) S.wa.pilih.add(p.id); }); segarPenerima(); const pv = $('#waPv'); if (pv) pv.innerHTML = pratinjauWa(); const bm = $('[data-act=wa-manual]'); if (bm) bm.textContent = '📲 Kirim satu-satu (' + penerimaWa().filter((p) => p.no_wa).length + ')'; }
+  else if (t.dataset.input === 'wa-pilih') { if (t.checked) S.wa.pilih.add(t.value); else S.wa.pilih.delete(t.value); segarPenerima(); const bm = $('[data-act=wa-manual]'); if (bm) bm.textContent = '📲 Kirim satu-satu (' + penerimaWa().filter((p) => p.no_wa).length + ')'; }
+});
+// Tautan "Buka WhatsApp": biarkan terbuka di tab/aplikasi WA, lalu siapkan orang berikutnya.
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('a.wabuka'); if (!a || !S.wa || !S.wa.antre) return;
+  const q = S.wa.antre; q.dibuka++; getar(10);
+  setTimeout(() => { q.i++; if (q.i >= q.list.length) api.catatWa(S.wa.info && S.wa.info.id, q.dibuka, 'manual'); gambarWa(); }, 700);
+});
+app.addEventListener('change', async (e) => {
+  const t = e.target;
+  if (t.dataset.input === 'info-foto') {
+    const fs = Array.from(t.files || []).slice(0, 8 - S.infoFoto.length); t.value = ''; if (!fs.length) return;
+    toast('Menyiapkan ' + fs.length + ' foto…');
+    for (const f of fs) { try { const b = await kecilkanFoto(f); S.infoFoto.push({ blob: b, url: URL.createObjectURL(b) }); } catch (er) { toast(f.name + ': ' + er.message); } }
+    const box = $('#infoFoto'); if (box) box.innerHTML = gambarFotoInfo();
+  } else if (t.dataset.input === 'info-keg') {
+    const k = (S.keg || []).find((y) => String(y.id) === t.value); const f = t.closest('form'); if (!k || !f) return;
+    if (!f.elements.judul.value) f.elements.judul.value = k.nama; f.elements.tanggal.value = k.tanggal;
+  }
+});
+
+Object.assign(AKSI, {
+  'info-buka': (el) => bukaInfo(el.dataset.id),
+  'info-tutup': () => tutupInfo(),
+  'info-oke': () => tutupInfo(true),
+  'info-ics': async (el) => { const x = (S.info || []).find((y) => String(y.id) === el.dataset.id); if (!x) return; await unduhBlob(new Blob([buatIcs(x)], { type: 'text/calendar;charset=utf-8' }), ('SSO ' + x.judul).replace(/[^\p{L}\p{N} ._-]/gu, '').trim() + '.ics'); toast('Buka file .ics untuk menyimpan ke kalender (ada pengingat H-1 & 2 jam sebelumnya).'); },
+  'info-bagikan': async () => { const x = (S.info || []).find((y) => y.id === S.infoBuka); if (!x) return; const t = teksBagikan(x); if (navigator.share) { try { await navigator.share({ title: x.judul, text: t }); return; } catch (e) { if (e && e.name === 'AbortError') return; } } salin(t, 'Info disalin. Tempel ke grup WA, ya!'); },
+  'info-baru': async () => { if (S.infoEdit === 'baru') { S.infoEdit = null; S.infoFoto = []; } else { S.infoEdit = 'baru'; S.infoFoto = []; try { S.keg = await api.daftarKegiatan(); } catch (e) { S.keg = []; } } $('#tab').innerHTML = tInfo(); if (S.infoEdit) $('#ij').focus(); },
+  'info-batal': () => { S.infoEdit = null; S.infoFoto = []; $('#tab').innerHTML = tInfo(); },
+  'info-ubah': (el) => { const x = S.infoAdm.find((y) => String(y.id) === el.dataset.id); if (!x) return; S.infoEdit = x.id; S.infoFoto = (x.foto || []).map((p) => ({ path: p, url: fotoUrl(p) })); $('#tab').innerHTML = tInfo(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
+  'info-foto-hapus': (el) => { S.infoFoto.splice(Number(el.dataset.id), 1); const b = $('#infoFoto'); if (b) b.innerHTML = gambarFotoInfo(); },
+  'info-pratinjau': (el) => { const x = S.infoAdm.find((y) => String(y.id) === el.dataset.id); if (x) bukaInfo(null, { data: x, pratinjau: true }); },
+  'info-pratinjau-form': () => { const f = $('form[data-form=info]'); if (!f) return; const d = dataFormInfo(f); if (!d.judul) return toast('Isi judul dulu.'); bukaInfo(null, { data: Object.assign({ id: 'pv' }, d, { foto: [] }), pratinjau: true }); const box = $('#infoSheet .infobody'); if (box && S.infoFoto.length) box.insertAdjacentHTML('afterbegin', `<div class="infofoto">${S.infoFoto.map((f2) => `<img src="${esc(f2.url)}" alt="">`).join('')}</div>`); },
+  'info-aktif': async (el) => { const x = S.infoAdm.find((y) => String(y.id) === el.dataset.id); if (!x) return; sibuk(el, true, '…'); try { await api.simpanPengumuman(x.id, Object.assign({}, x, { aktif: !x.aktif, umumkan_ulang: false })); toast(x.aktif ? 'Pengumuman disembunyikan dari peserta.' : 'Pengumuman aktif lagi.'); muatTab(); } catch (e) { toast(e.message); sibuk(el, false); } },
+  'info-hapus': async (el) => { const x = S.infoAdm.find((y) => String(y.id) === el.dataset.id); if (!x || !confirm('Hapus pengumuman “' + x.judul + '” beserta fotonya? Tindakan ini tidak bisa dibatalkan.')) return; sibuk(el, true, 'Menghapus…'); try { await api.hapusPengumuman(x.id); toast('Pengumuman dihapus.'); muatTab(); } catch (e) { toast(e.message); sibuk(el, false); } },
+  'wa-buka': (el) => bukaWa(el.dataset.id),
+  'wa-nomor': () => formWaNomor(),
+  'wa-sisip': (el) => { const t = $('#waP'); if (!t) return; const a = t.selectionStart ?? t.value.length; t.value = t.value.slice(0, a) + el.dataset.id + t.value.slice(t.selectionEnd ?? a); t.focus(); t.setSelectionRange(a + el.dataset.id.length, a + el.dataset.id.length); S.wa.pesan = t.value; $('#waPv').innerHTML = pratinjauWa(); },
+  'wa-ai': async (el) => {
+    const w = S.wa; const ins = ($('#waIns') || {}).value || ''; sibuk(el, true, 'Menulis…');
+    try {
+      const x = w.info; const info = x ? { judul: x.judul, jenis: x.jenis, tanggal: x.tanggal ? fmtTgl(x.tanggal, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : null, jam: jamTeks(x) || null, lokasi: x.lokasi, ada_link_maps: !!mapsDari(x), bawa: x.bawa, peringatan: x.peringatan, info_lain: (x.isi || '').slice(0, 1200), kontak: x.kontak } : { catatan: 'pesan bebas dari panitia' };
+      const r = await api.tulisWa(info, ins);
+      if (r && r.status === 'ok' && r.teks) { w.pesan = r.teks; toast('Pesan ditulis oleh AI. Periksa dulu sebelum dikirim, ya.'); }
+      else { w.pesan = templatWa(x); toast(r && r.status === 'belum_aktif' ? 'AI belum aktif; memakai template pintar. Aktifkan kunci AI di Supabase untuk tulisan AI.' : 'AI sedang sibuk; memakai template pintar.'); }
+      const t = $('#waP'); if (t) t.value = w.pesan; $('#waPv').innerHTML = pratinjauWa();
+    } catch (e) { toast(e.message); } finally { sibuk(el, false); }
+  },
+  'wa-manual': () => { const L = penerimaWa().filter((p) => p.no_wa); if (!L.length) return toast('Belum ada penerima dengan nomor WhatsApp.'); if ((S.wa.pesan || '').trim().length < 5) return toast('Isi pesannya dulu.'); S.wa.antre = { list: L, i: 0, dibuka: 0, lewat: 0 }; gambarWa(); },
+  'wa-lewati': () => { const q = S.wa.antre; q.lewat++; q.i++; if (q.i >= q.list.length) api.catatWa(S.wa.info && S.wa.info.id, q.dibuka, 'manual'); gambarWa(); },
+  'wa-mundur': () => { const q = S.wa.antre; q.i = Math.max(0, q.i - 1); gambarWa(); },
+  'wa-selesai': () => { const q = S.wa.antre; if (q.dibuka) api.catatWa(S.wa.info && S.wa.info.id, q.dibuka, 'manual'); q.i = q.list.length; gambarWa(); },
+  'wa-kembali-edit': () => { S.wa.antre = null; gambarWa(); },
+  'wa-otomatis': async (el) => {
+    const w = S.wa, L = penerimaWa().filter((p) => p.no_wa); if (!L.length) return toast('Belum ada penerima dengan nomor WhatsApp.');
+    const pesan = isiUmum(w.pesan, w.info).trim(); if (pesan.length < 5) return toast('Isi pesannya dulu.');
+    if (!confirm('Kirim pesan ini ke ' + L.length + ' orang dari nomor WhatsApp-mu? Pesan dikirim bertahap (±' + Math.ceil((L.length * 14) / 60) + ' menit).')) return;
+    sibuk(el, true, 'Mengirim…');
+    try { const r = await api.kirimWa({ aksi: 'kirim', peserta_ids: L.map((p) => p.id), pesan, pengumuman_id: w.info ? w.info.id : null });
+      if (r.status === 'antre') { tutupModal(); toast('✓ ' + r.jumlah + ' pesan masuk antrean WA. ' + r.pesan); konfeti(); } else { toast(r.pesan || 'Gagal mengirim.'); sibuk(el, false); } }
+    catch (e) { toast(e.message); sibuk(el, false); }
+  }
+});
+Object.assign(FORM, {
+  async info(f, btn) {
+    const d = dataFormInfo(f);
+    if (d.judul.length < 3) return salah(f, 'Isi judul pengumuman (minimal 3 huruf).');
+    if (d.jam_selesai && !d.jam_mulai) return salah(f, 'Isi jam mulai dulu.');
+    if (d.maps_url && !/^https:\/\/[^\s]+\.[^\s]+/.test(d.maps_url)) return salah(f, 'Link Maps belum benar. Salin dari Google Maps › Bagikan.');
+    if (!d.tanggal && d.jenis === 'kegiatan') return salah(f, 'Isi tanggal kegiatan.');
+    sibuk(btn, true, 'Menyimpan…');
+    let id = S.infoEdit === 'baru' ? null : S.infoEdit; const lama = id ? ((S.infoAdm.find((y) => y.id === id) || {}).foto || []) : [];
+    if (!id) { const r = await api.simpanPengumuman(null, Object.assign({}, d, { foto: [] })); id = r.id; }
+    const paths = [];
+    for (const [i, ft] of S.infoFoto.entries()) { if (ft.path) { paths.push(ft.path); continue; } btn.innerHTML = '<span class="spin" aria-hidden="true"></span> Mengunggah foto ' + (i + 1) + '…'; const p = id + '/' + uidAcak() + '.jpg'; await api.unggahInfo(p, ft.blob); paths.push(p); }
+    await api.simpanPengumuman(id, Object.assign({}, d, { foto: paths }));
+    const buang = lama.filter((p) => !paths.includes(p)); if (buang.length) api.hapusFotoInfo(buang);
+    toast(S.infoEdit === 'baru' ? 'Pengumuman terbit! Peserta melihatnya sebagai pop-up saat login.' : 'Pengumuman diperbarui.');
+    const baru = S.infoEdit === 'baru'; S.infoEdit = null; S.infoFoto = []; await muatTab(); konfeti();
+    if (baru) { const x = S.infoAdm.find((y) => y.id === id); if (x && S.list.some((p) => p.no_wa) && confirm('Sekalian kirim pengingat WhatsApp ke anggota?')) bukaWa(id); }
+  },
+  async 'wa-massal'(f, btn) {
+    const m = bacaWaMassal(f.elements.daftar.value); if (!m.hasil.length) return salah(f, 'Belum ada baris yang cocok. Format: Nama atau Kode ; Nomor');
+    sibuk(btn, true, 'Menyimpan…'); const r = await api.simpanWaMassal(m.hasil.map((x) => ({ id: x.id, wa: x.wa })));
+    S.list = await api.daftarPeserta(''); tutupModal(); toast(r.ok + ' nomor WA tersimpan' + (r.salah ? ', ' + r.salah + ' gagal.' : '.')); if (S.tab === 'info') $('#tab').innerHTML = tInfo();
+  },
+  async wa(f, btn) {
+    const no = f.elements.wa.value.trim(); const setuju = f.elements.setuju.checked;
+    if (!no) return salah(f, 'Isi nomor WhatsApp, atau tekan "Hapus nomor".');
+    const d = no.replace(/\D/g, ''); if (!/^(0|62|8)\d{8,13}$/.test(d)) return salah(f, 'Nomor belum benar. Contoh: 081234567890');
+    if (!setuju) return salah(f, 'Centang persetujuan terlebih dahulu.');
+    sibuk(btn, true, 'Menyimpan…'); const r = await api.pesertaSimpanWa(S.token, no, true);
+    if (!r || !r.ok) { sibuk(btn, false); return salah(f, (r && r.pesan) || 'Gagal menyimpan.'); }
+    S.data.no_wa = r.no_wa; toast('Nomor WA tersimpan. Kamu akan dapat pengingat SSO!'); render(true); konfeti();
+  }
+});
+AKSI['hapus-wa'] = async (el) => { sibuk(el, true, 'Menghapus…'); try { const r = await api.pesertaSimpanWa(S.token, '', false); if (!r.ok) { toast(r.pesan); sibuk(el, false); return; } S.data.no_wa = null; toast('Nomor WA dihapus.'); render(true); } catch (e) { toast(e.message); sibuk(el, false); } };
+function kartuWaProfil(d) {
+  return `<form class="card up" data-form="wa" id="formWa" style="animation-delay:130ms" novalidate>
+    <div class="row" style="align-items:flex-start"><div class="pdfic" style="background:#E3F7EA;color:#128C4B">${I.wa}</div><div style="flex:1"><h2 style="font-size:17px">Pengingat lewat WhatsApp</h2>
+      <p class="small muted">Panitia bisa mengingatkan jadwal, lokasi, dan barang bawaan SSO langsung ke WhatsApp-mu.</p></div></div>
+    <div><label class="lbl" for="wa">Nomor WhatsApp</label><input id="wa" name="wa" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="081234567890" value="${d.no_wa ? '0' + esc(d.no_wa.slice(2)) : ''}"></div>
+    <label class="row small" style="align-items:flex-start;background:var(--soft);border-radius:12px;padding:12px;cursor:pointer"><input type="checkbox" name="setuju" ${d.no_wa ? 'checked' : ''}>
+      <span>Saya bersedia menerima pengingat kegiatan SSO lewat WhatsApp dari panitia. Bisa dihapus kapan saja di sini.</span></label>
+    <div id="err" class="err" role="alert" hidden></div>
+    <div class="row wrapx" style="gap:8px"><button class="btn" type="submit">${d.no_wa ? 'Simpan perubahan' : 'Simpan nomor'}</button>${d.no_wa ? '<button type="button" class="btn ghost" data-act="hapus-wa">Hapus nomor</button>' : ''}</div>
+  </form>`;
+}
 
 /* =====================================================================
    MULAI

@@ -59,6 +59,15 @@ Buat file baru di `supabase/migrations/` dengan nama `TAHUNBULANTANGGALJAMMENIT0
 - Peserta: **slide otomatis** di Beranda, halaman **Galeri** per SSO, tampilan besar dengan **unduh file asli** dan **unduh semua (ZIP)**. Link file berlaku 1 jam (Edge Function `galeri`).
 - Kuota paket gratis Supabase: penyimpanan 1 GB total. Pantau di Supabase → Storage.
 
+## Pemberitahuan & pengingat WhatsApp
+
+- **Pemberitahuan (peserta)**: pengumuman dari panitia muncul sebagai **pop-up setelah login**, lalu tetap tersimpan di menu Pemberitahuan (ikon lonceng di Beranda, ada angka belum dibaca). Isinya: tanggal & jam, hitung mundur (H-3, Besok, Hari ini), lokasi + tombol Google Maps, simpan ke kalender (.ics dengan pengingat H-1 & 2 jam), daftar barang bawaan yang bisa dicentang, peringatan, info lain, narahubung, dan foto tempat.
+- **Petugas → tab "Pengumuman & WA"**: buat/ubah pengumuman (bisa ambil dari jadwal kegiatan, foto otomatis dikecilkan, HEIC didukung), lihat jumlah yang sudah membaca, nonaktifkan, hapus, atau "umumkan ulang".
+- **Nomor WA**: peserta mengisi sendiri di Profil (dengan persetujuan), atau petugas menempel daftar `Nama/Kode ; Nomor` sekaligus.
+- **Kirim WA** (penerima: semua / belum membaca / per bidang / pilih manual; pesan bisa ditulis Asisten AI atau template pintar, placeholder `{nama} {judul} {tanggal} {jam} {lokasi} {maps} {link}`):
+  - **Kirim satu-satu (gratis)**: WhatsApp-mu terbuka dengan pesan siap kirim; tekan Kirim, kembali, orang berikutnya otomatis disiapkan.
+  - **Kirim otomatis**: lewat gateway **Fonnte** dari nomor WA-mu sendiri (scan QR di fonnte.com), jeda acak 8–20 detik per orang. Isi Secret `FONNTE_TOKEN`. Ini layanan tidak resmi WhatsApp: kirim seperlunya ke anggota sendiri agar nomor tidak diblokir.
+
 ## Foto HEIC, video bersuara, Asisten SSO
 
 - **HEIC iPhone**: petugas bisa langsung mengunggah `.HEIC`. Browser membuat salinan **JPG resolusi penuh** (kualitas 92%) agar bisa dibuka di semua HP; file HEIC asli tetap disimpan. Peserta bisa mengunduh JPG atau file aslinya, dan ZIP berisi keduanya. Pengubah memakai `vendor/heic-to-1.6.7-csp.js` (libheif, LGPL-3.0, lisensi di `vendor/`).

@@ -107,6 +107,24 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json().catch(() => ({}));
     const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
+    // ---- mode petugas: AI menulis pesan pengingat WhatsApp ----
+    if (body.mode === 'tulis_wa') {
+      const jwt = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+      const { data: u } = await sb.auth.getUser(jwt);
+      if (!u || !u.user) return json(req, { status: 'akses' }, 401);
+      const { data: pt } = await sb.from('petugas').select('peran').eq('user_id', u.user.id).maybeSingle();
+      if (!pt || !['admin', 'petugas'].includes(pt.peran)) return json(req, { status: 'akses' }, 403);
+      const g = Deno.env.get('GEMINI_API_KEY'), o = Deno.env.get('OPENAI_API_KEY'), a = Deno.env.get('ANTHROPIC_API_KEY');
+      if (!g && !o && !a) return json(req, { status: 'belum_aktif' });
+      const pl = (Deno.env.get('AI_PROVIDER') || '').toLowerCase();
+      const pv = pl === 'openai' && o ? 'openai' : pl === 'anthropic' && a ? 'anthropic' : pl === 'gemini' && g ? 'gemini' : g ? 'gemini' : o ? 'openai' : 'anthropic';
+      const info = JSON.stringify(body.info || {}).slice(0, 3000), instr = String(body.instruksi || '').slice(0, 500);
+      const sis = `Kamu penulis pesan WhatsApp untuk panitia SSO (Sukacita Olahraga) PMKP UNDIP, persekutuan mahasiswa Kristen. Tulis SATU pesan pengingat WhatsApp berbahasa Indonesia yang hangat, santai-sopan, jelas, dan ringkas (maks ±130 kata). Format WhatsApp: *tebal* dengan satu bintang, daftar memakai • di awal baris, emoji secukupnya. Sapa penerima dengan placeholder {nama} (persis begitu). Cantumkan info penting yang tersedia: tanggal & jam, lokasi, link Maps (tulis {maps}), barang bawaan, peringatan, kontak panitia, dan ajak membuka website untuk detail (tulis {link}). JANGAN mengarang info yang tidak diberikan. Keluarkan HANYA isi pesan tanpa penjelasan.`;
+      const mdl = Deno.env.get('AI_MODEL') || '';
+      const rw = [{ peran: 'user', teks: 'Data pengumuman (JSON): ' + info + '\nInstruksi petugas: ' + (instr || '(tidak ada)') }];
+      const teks = pv === 'gemini' ? await panggilGemini(g!, mdl, sis, rw) : pv === 'openai' ? await panggilOpenAI(o!, mdl, sis, rw) : await panggilAnthropic(a!, mdl, sis, rw);
+      return json(req, { status: 'ok', teks: teks.replace(/^```[a-z]*\n?|```$/g, '').trim() });
+    }
     if (typeof body.token !== 'string' || !/^[0-9a-f]{64}$/.test(body.token)) return json(req, { status: 'sesi' }, 401);
     const { data: ses } = await sb.from('sesi_peserta').select('peserta_id').eq('token_hash', await sha256hex(body.token)).gt('kedaluwarsa', new Date().toISOString()).maybeSingle();
     if (!ses) return json(req, { status: 'sesi' }, 401);
