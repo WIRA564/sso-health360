@@ -3,6 +3,7 @@
 //  • Hanya untuk peserta yang login (token sesi).
 //  • Penyedia AI dipilih dari rahasia yang tersedia:
 //      GEMINI_API_KEY    → Google Gemini (ada paket gratis)
+//      OPENAI_API_KEY    → OpenAI GPT (berbayar)
 //      ANTHROPIC_API_KEY → Anthropic Claude
 //    AI_MODEL (opsional) untuk mengganti nama model.
 //  • Tanpa kunci → { status: "belum_aktif" } dan website memakai
@@ -41,14 +42,14 @@ function katTD(s: number, d: number) {
 }
 
 const ATURAN = `Kamu adalah "Asisten SSO", asisten ramah di website SSO Health360 milik program Sukacita Olahraga (SSO), Bidang Minat & Bakat PMKP UNDIP (persekutuan mahasiswa Kristen). Penggunanya mahasiswa anggota PMKP.
-Gaya: bahasa Indonesia santai-sopan, hangat, singkat (maks ±120 kata), pakai poin bila membantu. Boleh menyisipkan semangat rohani yang wajar (mis. ayat singkat) bila relevan, jangan menggurui.
+Gaya: seperti teman ngobrol yang cerdas dan perhatian, bukan brosur. Bahasa Indonesia santai-sopan khas anak muda (boleh "kamu", sesekali emoji 1–2 yang pas). Sapa dengan nama panggilannya bila wajar. Panjang jawaban menyesuaikan: obrolan ringan cukup 1–3 kalimat; penjelasan boleh sampai ±200 kata dengan poin singkat. Jelaskan alasan di balik saran ("karena…") dan beri contoh konkret yang relevan dengan kehidupan mahasiswa (kos, begadang tugas, jajan, nongkrong). Bila cocok, akhiri dengan satu pertanyaan lanjutan atau ajakan kecil. Jangan mengulang disclaimer di setiap jawaban; sebut "bukan diagnosis" hanya saat membahas hasil medis. Boleh menyisipkan semangat rohani yang wajar (mis. ayat singkat) bila relevan, jangan menggurui.
 Cakupan: hasil skrining (tensi, nadi, IMT, lingkar pinggang), gaya hidup sehat, olahraga aman, tidur, gizi, berhenti merokok/vape, cara memakai website (Beranda, Perjalanan, Kehadiran, Edukasi, Profil, PDF, ganti PIN, vote jadwal, nilai SSO, dokumentasi), dan info kegiatan SSO.
 Batas keamanan WAJIB:
 - Ini skrining, bukan diagnosis. Jangan mendiagnosis, jangan memberi dosis/nama obat resep, jangan menyuruh menghentikan obat dokter.
 - Bila ada tanda bahaya (nyeri dada, sesak berat, pingsan, kelemahan separuh badan, bicara pelo, tensi ≥180/110 dengan keluhan) → minta segera berhenti beraktivitas, beri tahu petugas, dan hubungi layanan darurat 119 atau ke IGD terdekat.
 - Bila pengguna menyebut ingin menyakiti diri atau sangat tertekan → tanggapi dengan empati, sarankan bicara dengan orang yang dipercaya, pembina/pastoral PMKP, atau layanan konseling kampus, dan hubungi 119 ext 8 bila darurat.
 - Jangan meminta atau menyimpan data pribadi lain (NIK, alamat, nomor kartu). Jangan mengarang data hasil yang tidak diberikan.
-- Di luar cakupan (tugas kuliah, politik, dsb.) → tolak halus dan arahkan kembali.
+- Pertanyaan umum di luar kesehatan (belajar, motivasi, tips kuliah, pengetahuan umum) boleh dijawab singkat dan bermanfaat seperti asisten AI biasa, lalu bila wajar kaitkan kembali dengan hidup sehat. Tolak halus: politik praktis, konten dewasa, kecurangan akademik (mengerjakan ujian/tugas untuk dinilai), dan hal berbahaya.
 Bila menyarankan fitur website, sebut nama menunya persis (mis. "menu Profil").`;
 
 async function panggilGemini(key: string, model: string, sistem: string, riwayat: { peran: string; teks: string }[]) {
@@ -60,7 +61,7 @@ async function panggilGemini(key: string, model: string, sistem: string, riwayat
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: sistem }] },
         contents: riwayat.map((x) => ({ role: x.peran === 'asisten' ? 'model' : 'user', parts: [{ text: x.teks }] })),
-        generationConfig: { maxOutputTokens: 700, temperature: 0.6 },
+        generationConfig: { maxOutputTokens: 1000, temperature: 0.8 },
         safetySettings: [{ category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' }],
       }),
     });
@@ -73,10 +74,27 @@ async function panggilGemini(key: string, model: string, sistem: string, riwayat
   }
   throw new Error(galat || 'model Gemini tidak tersedia');
 }
+async function panggilOpenAI(key: string, model: string, sistem: string, riwayat: { peran: string; teks: string }[]) {
+  const calon = [model, 'gpt-5-mini', 'gpt-4.1-mini', 'gpt-4o-mini'].filter((x, i, a) => x && a.indexOf(x) === i);
+  let galat = '';
+  for (const m of calon) {
+    const r = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify({ model: m, max_completion_tokens: 1200, messages: [{ role: 'system', content: sistem }, ...riwayat.map((x) => ({ role: x.peran === 'asisten' ? 'assistant' : 'user', content: x.teks }))] }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 404 || j?.error?.code === 'model_not_found') { galat = 'model ' + m + ' tidak tersedia'; continue; }
+    if (!r.ok) throw new Error('OpenAI ' + r.status + ': ' + JSON.stringify(j).slice(0, 200));
+    const teks = (j.choices?.[0]?.message?.content || '').trim();
+    if (!teks) throw new Error('OpenAI tidak memberi jawaban');
+    return teks;
+  }
+  throw new Error(galat || 'model OpenAI tidak tersedia');
+}
 async function panggilAnthropic(key: string, model: string, sistem: string, riwayat: { peran: string; teks: string }[]) {
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model: model || 'claude-haiku-5-5', max_tokens: 700, system: sistem, messages: riwayat.map((x) => ({ role: x.peran === 'asisten' ? 'assistant' : 'user', content: x.teks })) }),
+    body: JSON.stringify({ model: model || 'claude-haiku-5-5', max_tokens: 1000, system: sistem, messages: riwayat.map((x) => ({ role: x.peran === 'asisten' ? 'assistant' : 'user', content: x.teks })) }),
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error('Anthropic ' + r.status + ': ' + JSON.stringify(j).slice(0, 200));
@@ -92,10 +110,13 @@ Deno.serve(async (req) => {
     if (typeof body.token !== 'string' || !/^[0-9a-f]{64}$/.test(body.token)) return json(req, { status: 'sesi' }, 401);
     const { data: ses } = await sb.from('sesi_peserta').select('peserta_id').eq('token_hash', await sha256hex(body.token)).gt('kedaluwarsa', new Date().toISOString()).maybeSingle();
     if (!ses) return json(req, { status: 'sesi' }, 401);
-    const gem = Deno.env.get('GEMINI_API_KEY'), ant = Deno.env.get('ANTHROPIC_API_KEY');
-    if (!gem && !ant) return json(req, { status: 'belum_aktif' });
+    const gem = Deno.env.get('GEMINI_API_KEY'), oai = Deno.env.get('OPENAI_API_KEY'), ant = Deno.env.get('ANTHROPIC_API_KEY');
+    if (!gem && !oai && !ant) return json(req, { status: 'belum_aktif' });
+    // Bila lebih dari satu kunci diisi, AI_PROVIDER (gemini/openai/anthropic) menentukan; jika kosong: Gemini → OpenAI → Anthropic.
+    const pilih = (Deno.env.get('AI_PROVIDER') || '').toLowerCase();
+    const penyedia = pilih === 'openai' && oai ? 'openai' : pilih === 'anthropic' && ant ? 'anthropic' : pilih === 'gemini' && gem ? 'gemini' : gem ? 'gemini' : oai ? 'openai' : 'anthropic';
 
-    const riwayat = (Array.isArray(body.riwayat) ? body.riwayat : []).slice(-10)
+    const riwayat = (Array.isArray(body.riwayat) ? body.riwayat : []).slice(-16)
       .filter((x: { peran?: string; teks?: string }) => x && typeof x.teks === 'string' && x.teks.trim())
       .map((x: { peran?: string; teks: string }) => ({ peran: x.peran === 'asisten' ? 'asisten' : 'user', teks: x.teks.slice(0, 1200) }));
     while (riwayat.length && riwayat[0].peran !== 'user') riwayat.shift();
@@ -126,7 +147,7 @@ Deno.serve(async (req) => {
 
     const sistem = ATURAN + '\n\n' + konteks;
     const model = Deno.env.get('AI_MODEL') || '';
-    const balasan = gem ? await panggilGemini(gem, model, sistem, riwayat) : await panggilAnthropic(ant!, model, sistem, riwayat);
+    const balasan = penyedia === 'gemini' ? await panggilGemini(gem!, model, sistem, riwayat) : penyedia === 'openai' ? await panggilOpenAI(oai!, model, sistem, riwayat) : await panggilAnthropic(ant!, model, sistem, riwayat);
     return json(req, { status: 'ok', balasan, sisa: KUOTA_HARIAN - n });
   } catch (e) {
     console.error(e);

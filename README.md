@@ -63,7 +63,7 @@ Buat file baru di `supabase/migrations/` dengan nama `TAHUNBULANTANGGALJAMMENIT0
 
 - **HEIC iPhone**: petugas bisa langsung mengunggah `.HEIC`. Browser membuat salinan **JPG resolusi penuh** (kualitas 92%) agar bisa dibuka di semua HP; file HEIC asli tetap disimpan. Peserta bisa mengunduh JPG atau file aslinya, dan ZIP berisi keduanya. Pengubah memakai `vendor/heic-to-1.6.7-csp.js` (libheif, LGPL-3.0, lisensi di `vendor/`).
 - **Video di slide** berputar otomatis **dengan suara**; slide berikutnya menunggu video selesai (maks 90 detik). Jika browser memblokir suara otomatis, video tetap jalan tanpa suara dan muncul tombol "🔊 Ketuk untuk suara".
-- **Asisten SSO**: kartu agen di Beranda (cek kelengkapan akun + tombol langsung ke fiturnya) dan obrolan (tombol ✨). Tanpa kunci AI, asisten memakai **mode dasar** (jawaban siap pakai). Untuk AI penuh: buat kunci gratis di aistudio.google.com → Supabase → Edge Functions → Secrets → `GEMINI_API_KEY` (opsional `AI_MODEL`). Kuota 40 pesan/peserta/hari, isi obrolan tidak disimpan, hasil skrining hanya dikirim ke AI bila peserta mencentang izin.
+- **Asisten SSO**: kartu agen di Beranda (cek kelengkapan akun + tombol langsung ke fiturnya) dan obrolan (tombol ✨). Tanpa kunci AI, asisten memakai **mode dasar** (jawaban siap pakai). Untuk AI penuh (seperti ChatGPT): isi salah satu Secret di Supabase → Edge Functions → Secrets: `GEMINI_API_KEY` (gratis, aistudio.google.com), `OPENAI_API_KEY` (GPT, berbayar), atau `ANTHROPIC_API_KEY`. Opsional `AI_PROVIDER` dan `AI_MODEL`. Kuota 40 pesan/peserta/hari, isi obrolan tidak disimpan, hasil skrining hanya dikirim ke AI bila peserta mencentang izin.
 
 ## Vote jadwal & ulasan
 

@@ -2074,7 +2074,7 @@ async function kirimAI(teks) {
   let jawab = cekDarurat(teks);
   if (!jawab && S.aiMode !== 'dasar') {
     try {
-      const riwayat = S.aiChat.slice(-10).map((m) => ({ peran: m.peran, teks: m.teks }));
+      const riwayat = S.aiChat.slice(-16).map((m) => ({ peran: m.peran, teks: m.teks }));
       const r = await api.asisten(S.token, riwayat, S.aiHasil);
       if (r.status === 'ok' && r.balasan) { S.aiMode = 'ai'; jawab = { teks: r.balasan, aksi: aksiDariTeks(r.balasan) }; }
       else if (r.status === 'belum_aktif') S.aiMode = 'dasar';
