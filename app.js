@@ -45,6 +45,10 @@ const I = {
   home: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
   trend: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18M6 16l4-5 4 3 5-7"/></svg>',
   book: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5"/></svg>',
+  user: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
+  cam: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>',
+  pdf: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M12 11v6M9 14l3 3 3-3"/></svg>',
+  mail: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
   out: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10"/></svg>'
 };
 
@@ -65,6 +69,9 @@ function supaApi() {
     }
     return data;
   };
+  const fungsi = (body, jwt) => fetch(CFG.supabaseUrl.replace(/\/$/, '') + '/functions/v1/kirim-hasil', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.supabaseAnonKey, Authorization: 'Bearer ' + (jwt || CFG.supabaseAnonKey) }, body: JSON.stringify(body)
+  }).catch(() => { throw new Error('Gagal terhubung ke server. Periksa internet lalu coba lagi.'); });
   return {
     demo: false,
     pesertaLogin: (kode, pin) => rpc('peserta_login', { p_kode: kode, p_pin: pin }),
@@ -72,6 +79,19 @@ function supaApi() {
     pesertaSimpanKuesioner: (t, d) => rpc('peserta_simpan_kuesioner', { p_token: t, p_data: d }),
     pesertaLogout: (t) => rpc('peserta_logout', { p_token: t }).catch(() => {}),
     ayat: () => rpc('ayat_aktif'),
+    pesertaSimpanEmail: (t, e, setuju) => rpc('peserta_simpan_email', { p_token: t, p_email: e, p_setuju: setuju }),
+    pesertaSimpanFoto: (t, f) => rpc('peserta_simpan_foto', { p_token: t, p_foto: f }),
+    async unduhPdf(t) {
+      const r = await fungsi({ mode: 'peserta', token: t, aksi: 'unduh' });
+      if ((r.headers.get('content-type') || '').includes('application/pdf')) return { ok: true, blob: await r.blob(), nama: ((r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/) || [])[1] || 'Hasil-SSO.pdf' };
+      const j = await r.json().catch(() => ({})); return { ok: false, pesan: j.pesan || 'PDF belum bisa dibuat. Coba lagi.' };
+    },
+    async kirimPdfPeserta(t) { const r = await fungsi({ mode: 'peserta', token: t, aksi: 'email' }); return r.json().catch(() => ({ status: 'error', pesan: 'Gagal menghubungi server.' })); },
+    async kirimPdfPetugas(pid, sid) {
+      const { data } = await sb.auth.getSession(); const jwt = data && data.session && data.session.access_token;
+      if (!jwt) return { status: 'akses' };
+      const r = await fungsi({ mode: 'petugas', peserta_id: pid, skrining_id: sid || null }, jwt); return r.json().catch(() => ({ status: 'error' }));
+    },
     async adminLogin(email, pw) {
       const { error } = await sb.auth.signInWithPassword({ email, password: pw });
       if (error) return { ok: false, pesan: 'Email atau kata sandi salah.' };
@@ -139,10 +159,21 @@ function demoApi() {
       const id = sesiId(t); const p = id && db.peserta.find((x) => x.id === id);
       if (!p) return { ok: false, pesan: 'Sesi berakhir. Silakan masuk lagi.' };
       const sk = db.skrining.filter((x) => x.peserta_id === id).sort(urut).slice(-24).map((x) => Object.assign({}, x));
-      return { ok: true, nama: p.nama_lengkap, jk: p.jenis_kelamin, kode: p.kode, skrining: sk, kuesioner: db.kuesioner[id] ? Object.assign({}, db.kuesioner[id]) : null };
+      return { ok: true, nama: p.nama_lengkap, jk: p.jenis_kelamin, kode: p.kode, email: p.email || null, foto: p.foto || null, skrining: sk, kuesioner: db.kuesioner[id] ? Object.assign({}, db.kuesioner[id]) : null };
     },
     async pesertaSimpanKuesioner(t, d) { await wait(); const id = sesiId(t); if (!id) return { ok: false, pesan: 'Sesi berakhir.' }; db.kuesioner[id] = Object.assign({}, d); return { ok: true }; },
     async pesertaLogout(t) { delete db.sesi[t]; },
+    async pesertaSimpanEmail(t, e, setuju) {
+      await wait(); const id = sesiId(t); const p = id && db.peserta.find((x) => x.id === id); if (!p) return { ok: false, pesan: 'Sesi berakhir.' };
+      const em = String(e || '').trim().toLowerCase(); if (!em) { p.email = null; return { ok: true, email: null }; }
+      if (!setuju) return { ok: false, pesan: 'Centang persetujuan pengiriman hasil ke email terlebih dahulu.' };
+      if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(em)) return { ok: false, pesan: 'Format email belum benar. Contoh: nama@gmail.com' };
+      p.email = em; return { ok: true, email: em };
+    },
+    async pesertaSimpanFoto(t, f) { await wait(); const id = sesiId(t); const p = id && db.peserta.find((x) => x.id === id); if (!p) return { ok: false, pesan: 'Sesi berakhir.' }; p.foto = f; return { ok: true }; },
+    async unduhPdf() { await wait(); return { ok: false, pesan: 'PDF hanya tersedia di versi online (tersambung database).' }; },
+    async kirimPdfPeserta() { await wait(); return { status: 'belum_aktif', pesan: 'Mode demo: email tidak dikirim.' }; },
+    async kirimPdfPetugas() { return { status: 'belum_aktif' }; },
     async ayat() { return db.ayat.filter((a) => a.aktif).map((a) => ({ teks: a.teks, referensi: a.referensi })); },
     async adminLogin() { await wait(500); admin = { nama: 'Petugas Demo', peran: 'admin' }; return Object.assign({ ok: true }, admin); },
     async adminSesi() { return admin; },
@@ -152,7 +183,7 @@ function demoApi() {
       const q = String(c).toLowerCase();
       return db.peserta.filter((p) => !q || p.nama_lengkap.toLowerCase().includes(q) || p.kode.toLowerCase().includes(q))
         .sort((a, b) => a.nama_lengkap.localeCompare(b.nama_lengkap))
-        .map((p) => { const sk = db.skrining.filter((s) => s.peserta_id === p.id).sort(urut); return { id: p.id, kode: p.kode, nama_lengkap: p.nama_lengkap, jenis_kelamin: p.jenis_kelamin, jumlah_cek: sk.length, terakhir: sk.length ? sk[sk.length - 1].tanggal : null, terkunci: p.kunci > Date.now() }; });
+        .map((p) => { const sk = db.skrining.filter((s) => s.peserta_id === p.id).sort(urut); return { id: p.id, kode: p.kode, nama_lengkap: p.nama_lengkap, jenis_kelamin: p.jenis_kelamin, jumlah_cek: sk.length, terakhir: sk.length ? sk[sk.length - 1].tanggal : null, terkunci: p.kunci > Date.now(), ada_email: !!p.email }; });
     },
     async tambahPeserta(n, jk, setuju) {
       wajib('admin', 'petugas'); await wait(400);
@@ -169,8 +200,8 @@ function demoApi() {
       wajib('admin', 'petugas'); await wait(400);
       const ok = rentang(d.sistolik, 60, 260) && rentang(d.diastolik, 30, 160) && d.sistolik && d.diastolik && rentang(d.nadi, 30, 220) && rentang(d.berat_kg, 20, 300) && rentang(d.tinggi_cm, 100, 230) && rentang(d.lingkar_pinggang_cm, 40, 200) && ['boleh', 'ringan', 'tunda'].includes(d.status_olahraga);
       if (!ok) throw new Error('Ada isian di luar rentang wajar atau belum lengkap. Periksa kembali.');
-      db.skrining.push({ id: uid(), peserta_id: id, tanggal: d.tanggal || isoLokal(), sistolik: d.sistolik, diastolik: d.diastolik, nadi: d.nadi, berat_kg: d.berat_kg, tinggi_cm: d.tinggi_cm, lingkar_pinggang_cm: d.lingkar_pinggang_cm, parq_ada_ya: !!d.parq_ada_ya, status_olahraga: d.status_olahraga, catatan_untuk_peserta: d.catatan || null, dibuat: String(Date.now()) });
-      return { ok: true };
+      const sid = uid(); db.skrining.push({ id: sid, peserta_id: id, tanggal: d.tanggal || isoLokal(), sistolik: d.sistolik, diastolik: d.diastolik, nadi: d.nadi, berat_kg: d.berat_kg, tinggi_cm: d.tinggi_cm, lingkar_pinggang_cm: d.lingkar_pinggang_cm, parq_ada_ya: !!d.parq_ada_ya, status_olahraga: d.status_olahraga, catatan_untuk_peserta: d.catatan || null, dibuat: String(Date.now()) });
+      return { ok: true, id: sid };
     },
     async riwayat(id) { wajib('admin', 'petugas'); await wait(200); return db.skrining.filter((s) => s.peserta_id === id).sort(urut).reverse().map((s) => Object.assign({}, s)); },
     async statistik(batas) {
@@ -294,7 +325,7 @@ setInterval(() => {
   else if (S.admin) { keluarPetugas('Petugas keluar otomatis karena tidak ada aktivitas.'); }
 }, 30000);
 
-const PESERTA_VIEWS = ['beranda', 'perjalanan', 'edukasi', 'kuesioner'];
+const PESERTA_VIEWS = ['beranda', 'perjalanan', 'edukasi', 'kuesioner', 'profil'];
 function rute() { return (location.hash || '#masuk').slice(1) || 'masuk'; }
 function ke(h) { if (location.hash === '#' + h) render(); else location.hash = h; }
 window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
@@ -306,7 +337,7 @@ async function render(still) {
     if (PESERTA_VIEWS.includes(r)) {
       if (!S.token) return ke('masuk');
       if (!S.data) { const d = await api.pesertaData(S.token); if (!d || !d.ok) { S.token = null; store.set('sso_t', null); toast((d && d.pesan) || 'Sesi berakhir.'); return ke('masuk'); } S.data = d; }
-      app.innerHTML = ({ beranda: vBeranda, perjalanan: vPerjalanan, edukasi: vEdukasi, kuesioner: vKuesioner })[r]();
+      app.innerHTML = ({ beranda: vBeranda, perjalanan: vPerjalanan, edukasi: vEdukasi, kuesioner: vKuesioner, profil: vProfil })[r]();
       if (!still) hitungNaik();
     } else if (r === 'petugas') {
       app.innerHTML = S.admin ? vPetugas() : vPetugasMasuk();
@@ -356,9 +387,16 @@ function kartuAyat(full) {
       <button class="vb" data-act="salin-ayat">${I.share} Salin &amp; bagikan</button></div>
   </section>`;
 }
+const FOTO_OK = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
+function avatar(d, size, kecil) {
+  const st = `width:${size}px;height:${size}px;border-radius:50%;flex:none;object-fit:cover;display:block`;
+  if (d && d.foto && FOTO_OK.test(d.foto)) return `<img class="ava" src="${d.foto}" alt="${kecil ? '' : 'Foto profil ' + esc(d.nama)}" style="${st}" ${kecil ? 'aria-hidden="true"' : ''}>`;
+  if (kecil) return I.user;
+  return `<div class="ava" aria-hidden="true" style="${st};background:var(--ok-bg);color:var(--teal-ink);font-weight:800;font-size:${Math.round(size * 0.34)}px;display:flex;align-items:center;justify-content:center">${esc(inisial(d && d.nama))}</div>`;
+}
 function navPeserta(aktif) {
   const b = (h, ic, t) => `<a class="navb" href="#${h}" ${aktif === h ? 'aria-current="page"' : ''}>${ic}${t}</a>`;
-  return `<nav class="bnav" aria-label="Menu peserta"><div>${b('beranda', I.home, 'Beranda')}${b('perjalanan', I.trend, 'Perjalanan')}${b('edukasi', I.book, 'Edukasi')}<button class="navb" data-act="keluar">${I.out}Keluar</button></div></nav>`;
+  return `<nav class="bnav" aria-label="Menu peserta"><div>${b('beranda', I.home, 'Beranda')}${b('perjalanan', I.trend, 'Perjalanan')}${b('edukasi', I.book, 'Edukasi')}${b('profil', avatar(S.data, 24, true), 'Profil')}</div></nav>`;
 }
 
 function vMasuk() {
@@ -400,13 +438,14 @@ function vBeranda() {
         <div class="small muted">${esc(k.k[2])}</div>
         ${S.open === k.id ? `<div class="det up" style="animation-duration:.3s">${esc(k.k[3])}</div>` : ''}
       </button>`).join('')}</div>
-    <div class="row wrapx tiny muted" style="gap:14px"><span><b style="color:var(--ok)">✓ Hijau</b> = baik</span><span><b style="color:var(--warn)">! Kuning</b> = pantau &amp; cek ulang</span><span><b style="color:var(--bad)">Merah</b> = temui petugas</span></div>`;
+    <div class="row wrapx tiny muted" style="gap:14px"><span><b style="color:var(--ok)">✓ Hijau</b> = baik</span><span><b style="color:var(--warn)">! Kuning</b> = pantau &amp; cek ulang</span><span><b style="color:var(--bad)">Merah</b> = temui petugas</span></div>
+    ${kartuPdf(d)}`;
   }
   const tips = saran(last, d.jk, d.kuesioner);
   const dipilih = tips.filter((t) => S.tips[t.id]).length;
   return `<div class="wrap">
   <div class="row between up"><div class="row">${LOGO(40)}<div><h1 style="font-size:22px">Hai, ${esc(namaDepan(d.nama))}!</h1><div class="tiny muted">${esc(d.nama)} · <span class="kode">${esc(d.kode)}</span></div></div></div>
-    <div aria-hidden="true" style="width:42px;height:42px;border-radius:50%;background:var(--ok-bg);color:var(--teal-ink);font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;flex:none">${esc(inisial(d.nama))}</div></div>
+    <a href="#profil" class="avlink" aria-label="Buka profil saya">${avatar(d, 42)}</a></div>
   ${kartuAyat(true)}
   ${isi}
   <div class="card"><div class="row between"><h2>Langkah kecil untukmu</h2>${d.kuesioner ? '<a class="small" href="#kuesioner">Ubah jawaban</a>' : ''}</div>
@@ -485,6 +524,73 @@ function vEdukasi() {
   </div>${navPeserta('edukasi')}`;
 }
 
+function kartuPdf(d) {
+  return `<div class="card pdfcard up" style="animation-delay:300ms">
+    <div class="row" style="align-items:flex-start"><div class="pdfic">${I.pdf}</div><div style="flex:1"><h2 style="font-size:17px">Ringkasan hasil (PDF)</h2>
+      <p class="small muted">Berisi hasil, penjelasan singkat, saran pribadi, edukasi, dan ayat. Simpan atau tunjukkan ke dokter bila perlu.</p></div></div>
+    <div class="row wrapx" style="gap:8px"><button class="btn sm" data-act="unduh-pdf">${I.pdf} Unduh PDF</button>
+      ${d.email ? `<button class="btn sm ghost" data-act="kirim-pdf">${I.mail} Kirim ke ${esc(samarkan(d.email))}</button>` : `<a class="btn sm ghost" href="#profil">${I.mail} Atur email agar dikirim otomatis</a>`}</div>
+  </div>`;
+}
+const samarkan = (e) => { const [u, dm] = String(e || '').split('@'); return u ? (u.length <= 2 ? u[0] : u.slice(0, 2)) + '***@' + dm : ''; };
+
+function vProfil() {
+  const d = S.data, sk = d.skrining || [];
+  return `<div class="wrap">
+  <div class="up"><h1>Profil saya</h1><p class="small muted">Atur foto dan email untuk menerima ringkasan hasil.</p></div>
+  <div class="card up profil" style="animation-delay:60ms;align-items:center;text-align:center">
+    <div class="avbox">${avatar(d, 112)}
+      <label class="avedit" for="fotoIn" title="Ganti foto">${I.cam}<span class="sr">Ganti foto profil</span></label>
+      <input id="fotoIn" type="file" accept="image/*" data-input="foto" class="sr"></div>
+    <div><div style="font-size:20px;font-weight:800">${esc(d.nama)}</div><div class="small muted"><span class="kode">${esc(d.kode)}</span> · ${d.jk === 'P' ? 'Perempuan' : 'Laki-laki'} · ${sk.length} kali cek</div></div>
+    <div class="row wrapx" style="gap:8px;justify-content:center"><label class="btn sm" for="fotoIn">${I.cam} ${d.foto ? 'Ganti foto' : 'Pasang foto'}</label>
+      ${d.foto ? '<button class="btn sm ghost" data-act="hapus-foto">Hapus foto</button>' : ''}</div>
+    <p class="tiny muted">Foto dipotong persegi &amp; dikecilkan otomatis di HP-mu sebelum disimpan. Hanya terlihat olehmu.</p>
+  </div>
+  <form class="card up" data-form="email" style="animation-delay:120ms" novalidate>
+    <div class="row" style="align-items:flex-start"><div class="pdfic">${I.mail}</div><div style="flex:1"><h2 style="font-size:17px">Kirim hasil ke email</h2>
+      <p class="small muted">Setiap petugas selesai mencatat hasil cekmu, PDF ringkasannya otomatis dikirim ke email ini.</p></div></div>
+    <div><label class="lbl" for="em">Alamat email</label><input id="em" name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="nama@gmail.com" value="${esc(d.email || '')}"></div>
+    <label class="row small" style="align-items:flex-start;background:var(--soft);border-radius:12px;padding:12px;cursor:pointer"><input type="checkbox" name="setuju" ${d.email ? 'checked' : ''}>
+      <span>Saya setuju ringkasan hasil skrining kesehatan saya dikirim ke email ini. Saya bisa menghapus email kapan saja di halaman ini.</span></label>
+    <div id="err" class="err" role="alert" hidden></div>
+    <div class="row wrapx" style="gap:8px"><button class="btn" type="submit">${d.email ? 'Simpan perubahan' : 'Simpan email'}</button>
+      ${d.email ? '<button type="button" class="btn ghost" data-act="hapus-email">Hapus email</button>' : ''}</div>
+    ${d.email ? `<p class="tiny" style="color:var(--ok);font-weight:700">✓ Aktif: hasil berikutnya dikirim ke ${esc(d.email)}</p>` : ''}
+  </form>
+  ${sk.length ? kartuPdf(d) : ''}
+  <button class="btn ghost block up" data-act="keluar" style="animation-delay:200ms">${I.out} Keluar</button>
+  <p class="tiny muted" style="text-align:center">Nama &amp; jenis kelamin diatur oleh petugas. Ada yang salah? Hubungi petugas SSO.</p>
+  </div>${navPeserta('profil')}`;
+}
+
+/* ---------- olah foto di HP: potong persegi, kecilkan, JPEG ---------- */
+async function olahFoto(file) {
+  if (!file || !/^image\//.test(file.type || 'image/')) throw new Error('Pilih file gambar (JPG atau PNG).');
+  if (file.size > 20e6) throw new Error('Foto terlalu besar (maks 20 MB).');
+  const url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('Foto tidak bisa dibaca.')); r.readAsDataURL(file); });
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Format foto tidak didukung. Coba JPG atau PNG.')); i.src = url; });
+  const w = img.naturalWidth, h = img.naturalHeight, sisi = Math.min(w, h); if (!sisi) throw new Error('Foto tidak valid.');
+  const c = document.createElement('canvas'); c.width = c.height = 320;
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 320, 320);
+  ctx.drawImage(img, (w - sisi) / 2, (h - sisi) / 2, sisi, sisi, 0, 0, 320, 320);
+  let q = 0.86, out = c.toDataURL('image/jpeg', q);
+  while (out.length > 140000 && q > 0.35) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+  if (!FOTO_OK.test(out) || out.length > 150000) throw new Error('Foto gagal diproses. Coba foto lain.');
+  return out;
+}
+async function unduhBlob(blob, nama) {
+  const a = document.createElement('a'); const u = URL.createObjectURL(blob);
+  a.href = u; a.download = nama; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+}
+const PESAN_KIRIM = {
+  terkirim: (r) => 'PDF terkirim ke ' + (r.ke || 'emailmu') + '. Cek kotak masuk atau folder spam.',
+  tanpa_email: () => 'Isi email dulu di halaman Profil.',
+  belum_aktif: (r) => r.pesan || 'Pengiriman email belum diaktifkan panitia. Kamu tetap bisa mengunduh PDF.',
+  tunggu: (r) => r.pesan || 'Baru saja dikirim. Coba lagi 10 menit lagi.',
+  belum_ada_hasil: () => 'Belum ada hasil skrining untuk dikirim.'
+};
+
 function vKuesioner() {
   const q = S.data.kuesioner || {};
   const v = (k) => (q[k] === null || q[k] === undefined) ? '' : esc(q[k]);
@@ -557,7 +663,7 @@ function tPeserta() {
   </form>` : ''}
   <div class="card"><div><label class="lbl" for="cari">Cari nama atau kode</label><input id="cari" data-input="cari" value="${esc(S.cari)}" placeholder="ketik lalu tunggu sebentar…" autocomplete="off"></div>
   ${L.length ? `<table class="stack"><thead><tr><th>Kode</th><th>Nama lengkap</th><th>JK</th><th class="num">Cek</th><th>Terakhir</th><th></th></tr></thead><tbody>
-    ${L.map((p) => `<tr class="click" data-act="detail" data-id="${esc(p.id)}"><td data-l="Kode"><span class="kode">${esc(p.kode)}</span></td><td data-l="Nama"><b>${esc(p.nama_lengkap)}</b>${p.terkunci ? ' <span class="pill t-bad">Terkunci</span>' : ''}</td><td data-l="JK">${esc(p.jenis_kelamin)}</td><td data-l="Cek" class="num">${esc(p.jumlah_cek)}</td><td data-l="Terakhir">${esc(fmtTgl(p.terakhir))}</td>
+    ${L.map((p) => `<tr class="click" data-act="detail" data-id="${esc(p.id)}"><td data-l="Kode"><span class="kode">${esc(p.kode)}</span></td><td data-l="Nama"><b>${esc(p.nama_lengkap)}</b>${p.ada_email ? ' <span class="pill t-ok" title="Hasil dikirim otomatis ke email peserta">✉ email</span>' : ''}${p.terkunci ? ' <span class="pill t-bad">Terkunci</span>' : ''}</td><td data-l="JK">${esc(p.jenis_kelamin)}</td><td data-l="Cek" class="num">${esc(p.jumlah_cek)}</td><td data-l="Terakhir">${esc(fmtTgl(p.terakhir))}</td>
       <td><button class="btn sm ghost" data-act="ke-skrining" data-id="${esc(p.id)}">Input skrining</button></td></tr>`).join('')}
   </tbody></table>` : '<p class="muted">Belum ada peserta. Tekan “Tambah peserta”.</p>'}</div>`;
 }
@@ -668,6 +774,26 @@ const AKSI = {
   'ajak': () => salin('Yuk ikut Sukacita Olahraga (SSO) PMKP bulan depan! Olahraga bareng + cek kesehatan gratis.', 'Ajakan disalin. Kirim ke temanmu!'),
   'edu': (el) => { S.eduCat = el.dataset.id; render(true); },
   'keluar': () => keluarPeserta(),
+  'unduh-pdf': async (el) => {
+    sibuk(el, true, 'Membuat PDF…');
+    try { const r = await api.unduhPdf(S.token); if (!r.ok) { toast(r.pesan); return; } await unduhBlob(r.blob, r.nama); toast('PDF diunduh. Cek folder Unduhan.'); }
+    catch (e) { toast(e.message); } finally { sibuk(el, false); }
+  },
+  'kirim-pdf': async (el) => {
+    sibuk(el, true, 'Mengirim…');
+    try { const r = await api.kirimPdfPeserta(S.token); if (r.status === 'sesi') return keluarPeserta(r.pesan); toast((PESAN_KIRIM[r.status] || (() => r.pesan || 'Gagal mengirim. Coba unduh PDF.'))(r)); }
+    catch (e) { toast(e.message); } finally { sibuk(el, false); }
+  },
+  'hapus-email': async (el) => {
+    sibuk(el, true, 'Menghapus…');
+    try { const r = await api.pesertaSimpanEmail(S.token, '', false); if (!r.ok) { toast(r.pesan); sibuk(el, false); return; } S.data.email = null; toast('Email dihapus. Hasil tidak lagi dikirim ke email.'); render(true); }
+    catch (e) { toast(e.message); sibuk(el, false); }
+  },
+  'hapus-foto': async (el) => {
+    sibuk(el, true, '…');
+    try { const r = await api.pesertaSimpanFoto(S.token, null); if (!r.ok) { toast(r.pesan); sibuk(el, false); return; } S.data.foto = null; toast('Foto dihapus.'); render(true); }
+    catch (e) { toast(e.message); sibuk(el, false); }
+  },
   'keluar-petugas': () => keluarPetugas(),
   'tab': (el) => { S.tab = el.dataset.id; S.formTambah = false; render(); },
   'form-tambah': () => { S.formTambah = !S.formTambah; $('#tab').innerHTML = tPeserta(); const n = $('#nm'); if (n) n.focus(); },
@@ -699,7 +825,19 @@ app.addEventListener('input', (e) => {
   if (e.target.closest('form[data-form=skrining]')) pratinjau();
   if (e.target.id === 'pin') e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
 });
-app.addEventListener('change', (e) => { if (e.target.closest('form[data-form=skrining]')) pratinjau(); });
+app.addEventListener('change', async (e) => {
+  if (e.target.closest('form[data-form=skrining]')) pratinjau();
+  if (e.target.dataset.input === 'foto') {
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+    const box = $('.avbox', app); if (box) box.classList.add('loading');
+    try {
+      const foto = await olahFoto(f);
+      const r = await api.pesertaSimpanFoto(S.token, foto);
+      if (!r || !r.ok) throw new Error((r && r.pesan) || 'Foto gagal disimpan.');
+      S.data.foto = foto; render(true); toast('Foto profil diperbarui!');
+    } catch (er) { if (box) box.classList.remove('loading'); toast(er.message); }
+  }
+});
 
 const FORM = {
   async masuk(f, btn) {
@@ -723,6 +861,16 @@ const FORM = {
     const r = await api.pesertaSimpanKuesioner(S.token, d);
     if (!r || !r.ok) { sibuk(btn, false); return salah(f, (r && r.pesan) || 'Gagal menyimpan.'); }
     S.data.kuesioner = d; toast('Terima kasih! Saranmu sudah diperbarui.'); ke('beranda');
+  },
+  async email(f, btn) {
+    const em = f.elements.email.value.trim(); const setuju = f.elements.setuju.checked;
+    if (!em) return salah(f, 'Isi alamat email, atau tekan "Hapus email" bila tidak ingin dikirimi.');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(em)) return salah(f, 'Format email belum benar. Contoh: nama@gmail.com');
+    if (!setuju) return salah(f, 'Centang persetujuan terlebih dahulu.');
+    sibuk(btn, true, 'Menyimpan…');
+    const r = await api.pesertaSimpanEmail(S.token, em, true);
+    if (!r || !r.ok) { sibuk(btn, false); return salah(f, (r && r.pesan) || 'Gagal menyimpan.'); }
+    S.data.email = r.email; toast('Email tersimpan. Hasil berikutnya dikirim otomatis!'); render(true);
   },
   async 'petugas-masuk'(f, btn) {
     const em = f.elements.email.value.trim(), pw = f.elements.password.value;
@@ -752,9 +900,17 @@ const FORM = {
     if (!d.status_olahraga) return salah(f, 'Pilih keputusan status olahraga.');
     if (d.tanggal > isoLokal()) return salah(f, 'Tanggal tidak boleh di masa depan.');
     sibuk(btn, true, 'Menyimpan…');
-    await api.simpanSkrining(id, d);
+    const hasilSimpan = await api.simpanSkrining(id, d);
     const p = S.list.find((x) => x.id === id);
-    toast('Hasil ' + (p ? namaDepan(p.nama_lengkap) : 'peserta') + ' tersimpan. Peserta bisa melihatnya sekarang.');
+    const nm = p ? namaDepan(p.nama_lengkap) : 'peserta';
+    toast('Hasil ' + nm + ' tersimpan. Peserta bisa melihatnya sekarang.');
+    if (p && p.ada_email) {
+      api.kirimPdfPetugas(id, hasilSimpan && hasilSimpan.id).then((r) => {
+        if (r.status === 'terkirim') toast('PDF hasil ' + nm + ' terkirim ke ' + r.ke + '.');
+        else if (r.status === 'belum_aktif') toast('Hasil tersimpan. Email otomatis belum aktif (atur Brevo di Supabase).');
+        else if (r.status !== 'tanpa_email') toast('Hasil tersimpan, tetapi PDF ke email ' + nm + ' gagal dikirim.');
+      }).catch(() => {});
+    }
     S.pilih = ''; S.list = await api.daftarPeserta(''); $('#tab').innerHTML = tSkrining(); pratinjau(); window.scrollTo(0, 0);
   },
   async ayat(f, btn) {

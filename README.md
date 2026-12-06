@@ -33,6 +33,15 @@ Contoh perubahan mudah:
 
 Buat file baru di `supabase/migrations/` dengan nama `TAHUNBULANTANGGALJAMMENIT00_keterangan.sql`, lalu jalankan isinya di Supabase → **SQL Editor**. Jangan mengedit file migrasi lama, supaya riwayat perubahan tetap rapi.
 
+## Profil, foto & PDF hasil
+
+- Peserta membuka menu **Profil** untuk memasang foto (dipotong & dikecilkan otomatis) dan mengisi email + persetujuan.
+- Tombol **Unduh PDF** di Beranda/Profil membuat ringkasan hasil (hasil, interpretasi singkat, saran, edukasi, ayat).
+- Setiap petugas menyimpan skrining, PDF **otomatis dikirim** ke email peserta yang sudah mengisi email.
+- Pembuat PDF & pengirim email: Edge Function `supabase/functions/kirim-hasil` (lewat Brevo).
+- Mengaktifkan email: Supabase → Edge Functions → **Secrets**, isi `BREVO_API_KEY` dan `EMAIL_PENGIRIM` (email pengirim yang sudah diverifikasi di Brevo). Tanpa itu, unduh PDF tetap berjalan.
+- Riwayat kiriman: Table Editor → `log_email`.
+
 ## Mendaftarkan admin pertama
 
 1. Supabase → **Authentication → Users → Add user** (isi email & kata sandi sendiri, centang *Auto Confirm*).
