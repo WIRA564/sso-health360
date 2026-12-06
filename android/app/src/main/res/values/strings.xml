@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SSO WA Agen</string>
+    <string name="desk_aksesibilitas">Menekan tombol Kirim di WhatsApp secara otomatis saat kamu mengirim pengingat massal dari aplikasi SSO WA Agen. Hanya bekerja di WhatsApp dan hanya saat pengiriman massal berjalan.</string>
+</resources>
