@@ -51,18 +51,20 @@ Deno.serve(async (req) => {
     (keg || []).forEach((k, i) => nomor.set(k.id, { no: i + 1, tanggal: k.tanggal, nama: k.nama }));
 
     const { data: dok, error } = await sb.from('dokumentasi')
-      .select('id, kegiatan_id, path_asli, path_pratinjau, jenis, nama_file, mime, ukuran, lebar, tinggi, keterangan, dibuat')
+      .select('id, kegiatan_id, path_asli, path_pratinjau, path_jpg, jenis, nama_file, mime, ukuran, ukuran_jpg, lebar, tinggi, keterangan, dibuat')
       .order('dibuat', { ascending: true }).limit(400);
     if (error) throw error;
     const daftar = dok || [];
     if (!daftar.length) return json(req, { ok: true, berlaku: BERLAKU, item: [] });
 
     const st = sb.storage.from('dokumentasi');
-    const [pv, asli] = await Promise.all([
+    const jpgPaths = daftar.map((d) => d.path_jpg).filter(Boolean) as string[];
+    const [pv, asli, jpg] = await Promise.all([
       st.createSignedUrls(daftar.map((d) => d.path_pratinjau), BERLAKU),
       st.createSignedUrls(daftar.map((d) => d.path_asli), BERLAKU),
+      jpgPaths.length ? st.createSignedUrls(jpgPaths, BERLAKU) : Promise.resolve({ data: [], error: null }),
     ]);
-    const url = (r: typeof pv, p: string) => (r.data || []).find((x) => x.path === p)?.signedUrl || null;
+    const url = (r: { data: { path: string | null; signedUrl: string }[] | null }, p: string) => (r.data || []).find((x) => x.path === p)?.signedUrl || null;
 
     const item = daftar.map((d) => {
       const k = nomor.get(d.kegiatan_id);
@@ -71,6 +73,7 @@ Deno.serve(async (req) => {
         keterangan: d.keterangan, dibuat: d.dibuat,
         kegiatan: k ? { id: d.kegiatan_id, no: k.no, tanggal: k.tanggal, nama: k.nama } : { id: d.kegiatan_id, no: null, tanggal: null, nama: 'Kegiatan' },
         pratinjau: url(pv, d.path_pratinjau), asli: url(asli, d.path_asli),
+        jpg: d.path_jpg ? url(jpg as typeof pv, d.path_jpg) : null, ukuran_jpg: d.ukuran_jpg,
       };
     }).filter((x) => x.pratinjau && x.asli)
       .sort((a, b) => (b.kegiatan.no || 0) - (a.kegiatan.no || 0) || String(a.dibuat).localeCompare(String(b.dibuat)));

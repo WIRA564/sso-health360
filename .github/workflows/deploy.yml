@@ -30,6 +30,7 @@ jobs:
         run: |
           mkdir _site
           cp index.html app.js config.js _site/
+          cp -r vendor _site/vendor
           touch _site/.nojekyll
           # Paksa browser memuat versi terbaru setiap deploy (hindari cache lama)
           V="${GITHUB_SHA::8}"

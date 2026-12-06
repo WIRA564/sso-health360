@@ -59,6 +59,12 @@ Buat file baru di `supabase/migrations/` dengan nama `TAHUNBULANTANGGALJAMMENIT0
 - Peserta: **slide otomatis** di Beranda, halaman **Galeri** per SSO, tampilan besar dengan **unduh file asli** dan **unduh semua (ZIP)**. Link file berlaku 1 jam (Edge Function `galeri`).
 - Kuota paket gratis Supabase: penyimpanan 1 GB total. Pantau di Supabase → Storage.
 
+## Foto HEIC, video bersuara, Asisten SSO
+
+- **HEIC iPhone**: petugas bisa langsung mengunggah `.HEIC`. Browser membuat salinan **JPG resolusi penuh** (kualitas 92%) agar bisa dibuka di semua HP; file HEIC asli tetap disimpan. Peserta bisa mengunduh JPG atau file aslinya, dan ZIP berisi keduanya. Pengubah memakai `vendor/heic-to-1.6.7-csp.js` (libheif, LGPL-3.0, lisensi di `vendor/`).
+- **Video di slide** berputar otomatis **dengan suara**; slide berikutnya menunggu video selesai (maks 90 detik). Jika browser memblokir suara otomatis, video tetap jalan tanpa suara dan muncul tombol "🔊 Ketuk untuk suara".
+- **Asisten SSO**: kartu agen di Beranda (cek kelengkapan akun + tombol langsung ke fiturnya) dan obrolan (tombol ✨). Tanpa kunci AI, asisten memakai **mode dasar** (jawaban siap pakai). Untuk AI penuh: buat kunci gratis di aistudio.google.com → Supabase → Edge Functions → Secrets → `GEMINI_API_KEY` (opsional `AI_MODEL`). Kuota 40 pesan/peserta/hari, isi obrolan tidak disimpan, hasil skrining hanya dikirim ke AI bila peserta mencentang izin.
+
 ## Vote jadwal & ulasan
 
 - Tab **Vote & Ulasan** (petugas): buka vote untuk bulan tertentu → peserta memilih **minggu ke-1..4** + komentar lewat **tombol melayang** di Beranda. Jumlah suara terlihat peserta; komentar hanya petugas. Dari minggu pemenang, tekan **Buat kegiatan** (tanggal otomatis disarankan hari Sabtu di minggu itu).
