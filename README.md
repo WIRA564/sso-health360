@@ -52,6 +52,11 @@ Buat file baru di `supabase/migrations/` dengan nama `TAHUNBULANTANGGALJAMMENIT0
 - **Ganti PIN mandiri**: peserta mengganti PIN di menu Profil (wajib PIN lama; tolak PIN lemah; perangkat lain otomatis keluar). Beranda menampilkan pengingat selama peserta masih memakai PIN dari petugas. Dashboard petugas memeriksa perubahan tiap 30 detik, memperbarui PIN yang tampil, dan memberi label "diganti peserta".
 - **Tambah banyak sekaligus**: tempel daftar `Nama ; L/P ; Bidang` (atau 3 kolom dari Excel).
 
+## Vote jadwal & ulasan
+
+- Tab **Vote & Ulasan** (petugas): buka vote untuk bulan tertentu → peserta memilih **minggu ke-1..4** + komentar lewat **tombol melayang** di Beranda. Jumlah suara terlihat peserta; komentar hanya petugas. Dari minggu pemenang, tekan **Buat kegiatan** (tanggal otomatis disarankan hari Sabtu di minggu itu).
+- Setelah kegiatan berlangsung (s.d. 60 hari), tombol melayang menampilkan **bintang 1–5 + kritik & saran** (bisa tanpa nama). Rekap rata-rata, sebaran bintang, dan masukan tampil per SSO.
+
 ## Mendaftarkan admin pertama
 
 1. Supabase → **Authentication → Users → Add user** (isi email & kata sandi sendiri, centang *Auto Confirm*).
